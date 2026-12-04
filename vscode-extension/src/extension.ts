@@ -611,7 +611,7 @@ export function activate(context: vscode.ExtensionContext): void {
         // Octavo のプロジェクトは別のウィンドウなので）
         const linkedName = r.collection.name;
         const notPulled = (detail?.octavo_projects ?? []).filter((p) => !p.missing
-            && !(p.zotero_collections ?? []).some((n) => withinCollection(linkedName, n)));
+            && ![...(p.zotero_collections ?? []), ...(p.zotero_linked ?? [])].some((n) => withinCollection(linkedName, n)));
         if (notPulled.length) {
             const copy = L.t('Copy the Command');
             const picked2 = await vscode.window.showInformationMessage(

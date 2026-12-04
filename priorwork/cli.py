@@ -491,7 +491,9 @@ def cmd_status(args, client):
     for p in s.octavo_projects:
         print(t("Octavo project: {root} | .bib: {bib} | Zotero collections: {collections}", root=p["root"],
                 bib=(Path(p["bib"]).name if p["bib"] else "-") + ("" if p["bib_exists"] else " " + t("(not there yet)")),
-                collections=", ".join(p["zotero_collections"]) or t("(not set)")))
+                collections=", ".join(p["zotero_collections"]) or t("(not set)"))
+              + (" | " + t("linked: {collections}", collections=", ".join(p["zotero_linked"]))
+                 if p.get("zotero_linked") else ""))
     roots = {p["root"] for p in s.octavo_projects}
     if roots:
         others = [o for o in Survey.list_all() if o.name != s.name and roots & {p["root"] for p in o.octavo_projects}]

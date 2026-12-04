@@ -135,6 +135,8 @@ export interface OctavoProject {
     bib_exists: boolean;
     /** Octavo が .bib を取ってくる Zotero のコレクション（並び。無ければ空 = ライブラリ全体） */
     zotero_collections: string[];
+    /** Octavo の zotero_linked（サーベイごとのコレクション。.bib には入らず、`octavo bib tidy` が引用された論文を主に足す） */
+    zotero_linked?: string[];
     /** 原稿のあるプロジェクトか（`new --manuscript`）、結び付けたものか（`scope --octavo`） */
     manuscript?: boolean;
     /** 結び付けたのに見つからない */

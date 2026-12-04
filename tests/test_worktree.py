@@ -183,3 +183,19 @@ def test_without_git_it_is_made_here(tmp_path):
     done = pw(root, "new", "T", "--slug", "nogit", "--json")
     assert "worktree" not in json.loads(done.stdout) and "not in a worktree" in done.stderr
     assert pw(root, "new", "T", "--slug", "nogit2", "--worktree", ok=False).returncode != 0
+
+
+def test_a_request_from_octavo_is_closed_from_the_worktree(ws):
+    """Octavo の依頼はワークスペースの本体に置かれる（Git に入らない）。worktree のサーベイで閉じられる。"""
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "request.json").read_text(encoding="utf-8"))
+    inbox = ws / ".priorwork" / "requests"
+    inbox.mkdir(parents=True, exist_ok=True)
+    (inbox / f"{fixture['id']}.json").write_text(json.dumps(fixture), encoding="utf-8")
+    out = made(ws)
+    tree = Path(out["worktree"])
+    listed = json.loads(pw(tree, "requests", "--json").stdout)["requests"]
+    assert [r["id"] for r in listed] == [fixture["id"]]
+    pw(tree, "requests", fixture["id"], "--done", "--survey", out["name"])
+    closed = json.loads((inbox / f"{fixture['id']}.json").read_text(encoding="utf-8"))
+    assert closed["status"] == "done" and closed["survey"] == out["name"]
+    assert not (tree / ".priorwork" / "requests").exists()

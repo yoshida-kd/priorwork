@@ -3,6 +3,16 @@
 Priorwork's command-line tool (`priorwork` on PyPI) and this extension are
 released together, under one version number.
 
+## 0.2.4
+
+- **Requests from Octavo can be closed from a survey's worktree.** The requests folder is the
+  workspace's own (it is not in Git), so `priorwork requests` inside a worktree now reads and
+  writes the main checkout's, and `requests <id> --done --survey <survey>` works there.
+- **Octavo's linked collections are read.** A survey whose Zotero collection is among an Octavo
+  project's `zotero_linked` is no longer reported as "not among those the project pulls its .bib
+  from"; `status` shows the linked collections, and a cited paper missing from the .bib points to
+  `octavo bib tidy --apply`.
+
 ## 0.2.3
 
 - **A new icon, in green.** The icon is redrawn in the style of Octavo's and Refolio's

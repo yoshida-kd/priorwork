@@ -108,7 +108,8 @@ def project_info(root: Path) -> Dict[str, Any]:
     cfg = read_config(root)
     bib = root / (cfg.get("bib_file") or DEFAULT_BIB)
     return {"root": str(root), "name": root.name, "bib": str(bib), "bib_exists": bib.is_file(),
-            "zotero_collections": collections_of(cfg.get("zotero_collection"))}
+            "zotero_collections": collections_of(cfg.get("zotero_collection")),
+            "zotero_linked": collections_of(cfg.get("zotero_linked"))}
 
 
 def within_collection(ours: str, theirs: str) -> bool:

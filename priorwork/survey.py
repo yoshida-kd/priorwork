@@ -731,7 +731,7 @@ class Survey:
             path = self.root / rel
             found = octavo.find_project(path) if path.exists() else None
             info = octavo.project_info(found) if found else {"root": str(path), "name": Path(rel).name, "bib": "",
-                                                             "bib_exists": False, "zotero_collections": [],
+                                                             "bib_exists": False, "zotero_collections": [], "zotero_linked": [],
                                                              "missing": True}
             if all(info["root"] != o["root"] for o in out):
                 out.append({**info, "manuscript": False})

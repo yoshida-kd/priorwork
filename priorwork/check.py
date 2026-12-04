@@ -635,7 +635,12 @@ def _check_one_octavo(survey: Survey, md: str, info: dict) -> List[Finding]:
     theirs = info["zotero_collections"]
     ours = survey.zotero_collection.get("name", "")
     shown = ", ".join(f'"{c}"' for c in theirs)
-    if theirs and ours and not any(within_collection(ours, c) for c in theirs):
+    # Octavo の zotero_linked（サーベイごとのコレクション）: .bib には入らないが、`octavo bib tidy` が引用された論文を
+    # 主のコレクションに足す
+    linked = bool(ours) and any(within_collection(ours, c) for c in info.get("zotero_linked") or [])
+    if linked:
+        pass
+    elif theirs and ours and not any(within_collection(ours, c) for c in theirs):
         findings.append((WARN, t("The Zotero collection of the survey (\"{ours}\") is not among those the Octavo "
                                  "project {project} pulls its .bib from ({theirs}), nor under them, so its papers will "
                                  "not reach the .bib. Add it in Octavo (Choose the Zotero Collection), or link the "
@@ -661,7 +666,12 @@ def _check_one_octavo(survey: Survey, md: str, info: dict) -> List[Finding]:
     except RuntimeError:
         cited = set()
     in_text = [e for e in absent if e["key"] in cited]
-    if in_text:
+    if in_text and linked:
+        findings.append((WARN, t("The text written for the Octavo project {project} cites {n|# paper|# papers} not in "
+                                 "its .bib: {numbers}. The survey's collection is linked there, so in Octavo run "
+                                 "`octavo bib tidy --apply` (it adds cited papers to the main collection), then "
+                                 "`octavo bib pull`", project=project, n=len(in_text), numbers=_numbers(in_text))))
+    elif in_text:
         findings.append((WARN, t("The text written for the Octavo project {project} cites {n|# paper|# papers} not in "
                                  "its .bib: {numbers}. Add {n|it|them} to its Zotero collection, then `octavo bib pull`",
                                  project=project, n=len(in_text), numbers=_numbers(in_text))))

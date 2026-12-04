@@ -143,6 +143,13 @@ def test_check_compares_the_zotero_collections(ws, tmp_path):  # noqa: F811
     s.save()
     found = [m for lvl, m in cli.check_survey(Survey.load("mw"), None)]
     assert any("Minimum wages" in m and "Other" in m for m in found), found
+    # Octavo の zotero_linked にあれば（サーベイごとのコレクション）、食い違いではない
+    cfg = tmp_path / "proj" / "octavo.config.py"
+    cfg.write_text(cfg.read_text().replace("'zotero_collection': 'Minimum wages'",
+                                           "'zotero_collection': 'Minimum wages', 'zotero_linked': ['Other']"))
+    assert Survey.load("mw").octavo["zotero_linked"] == ["Other"]
+    found = [m for lvl, m in cli.check_survey(Survey.load("mw"), None)]
+    assert not any("Minimum wages" in m and "Other" in m for m in found), found
 
 
 def test_a_manuscript_outside_the_workspace_is_kept_relative(tmp_path):

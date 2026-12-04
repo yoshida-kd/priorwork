@@ -120,7 +120,7 @@ def test_the_extension_reads_only_keys_the_cli_writes():
                           "zotero_collection", "archived", "counts", "searches"},
         "SurveyDetail": {"scope", "unfilled", "zotero_missing", "zotero_write", "zotero_written", "written_by", "audits", "octavo", "octavo_projects",
                          "sync", "next"},
-        "OctavoProject": {"root", "name", "bib", "bib_exists", "zotero_collections", "manuscript", "missing"},
+        "OctavoProject": {"root", "name", "bib", "bib_exists", "zotero_collections", "zotero_linked", "manuscript", "missing"},
         "Audit": {"at", "by", "note", "included"},
         "ZoteroCollectionLink": {"key", "name"},
         "ZoteroCollections": {"collections"},

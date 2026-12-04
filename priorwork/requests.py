@@ -31,6 +31,14 @@ class RequestError(Exception):
 
 
 def requests_dir(root: Path) -> Path:
+    """受け取り場所。ワークスペースに 1 つで、サーベイの worktree の中からも本体のものを見る（Git に入らないので、
+    worktree には無い）。"""
+    if (root / ".git").is_file():          # worktree（.git がファイル）
+        from .worktree import WorktreeError, main_root
+        try:
+            root = main_root(root)
+        except WorktreeError:
+            pass
     return meta_dir(root) / "requests"
 
 

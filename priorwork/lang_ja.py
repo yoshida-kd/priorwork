@@ -960,6 +960,13 @@ MESSAGES = {
         "サーベイをそのどれかに結び付けてください（`priorwork zotero {name} --collection \"<パス>\"`）",
     "The sections on the literature (theories, methods, debates, gaps) are not written yet":
         "先行研究のまとめの節（学説・手法・論争・空白）がまだ書かれていません",
+    "The text written for the Octavo project {project} cites {n|# paper|# papers} not in its .bib: {numbers}. The "
+    "survey's collection is linked there, so in Octavo run `octavo bib tidy --apply` (it adds cited papers to the main "
+    "collection), then `octavo bib pull`":
+        "Octavo のプロジェクト {project} 用の文章が、その .bib に無い論文を {n} 本引いています: {numbers}。"
+        "サーベイのコレクションはそのプロジェクトに結び付いている（zotero_linked）ので、Octavo で `octavo bib tidy --apply`"
+        "（引用された論文を主のコレクションに足す）を実行してから `octavo bib pull` を実行してください",
+    "linked: {collections}": "結び付いたもの: {collections}",
     "The text written for the Octavo project {project} cites {n|# paper|# papers} not in its .bib: {numbers}. Add "
     "{n|it|them} to its Zotero collection, then `octavo bib pull`":
         "Octavo のプロジェクト {project} 用の文章が、その .bib に無い論文を {n} 本引いています: {numbers}。"
