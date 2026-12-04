@@ -183,7 +183,7 @@ export class SettingsPanel implements vscode.Disposable {
               keys: ['NCBI_API_KEY'] },
             { title: 'Zotero',
               note: L.t('Optional: shows which included papers are in Zotero and gets full texts from the PDFs attached there. Read only, unless you let Priorwork add the included papers to the collection you link to the survey (it never changes or deletes your items, and can undo what it added).') + ' '
-                  + L.t('Allowed to write, it also attaches the text it recognises from a scanned PDF to that paper (.ocr.md), so the PDF is not read by OCR again.') + ' '
+                  + L.t('Allowed to write, it also attaches the text it recognises from a scanned PDF to that paper (_ocr.md), so the PDF is not read by OCR again.') + ' '
                   + link('https://www.zotero.org/settings/keys', L.t('Create a key with only "Allow library access"')),
               keys: ['ZOTERO_API_KEY', 'ZOTERO_USER_ID', 'ZOTERO_WRITE', 'ZOTERO_DATA_DIR'] },
             { title: L.t('Zotero file sync through WebDAV'),

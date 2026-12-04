@@ -1207,8 +1207,8 @@ MESSAGES = {
         "{survey} での直しを引き継ぎました: {fields}",
 
     # ---- OCR（画像だけの PDF）----
-    "* Added the recognised text to the paper in Zotero (an .ocr.md attachment); next time it is read from there":
-        "* 文字認識した本文を Zotero のその論文に足した（.ocr.md の添付）。次からはそれを読む",
+    "* Added the recognised text to the paper in Zotero (an _ocr.md attachment); next time it is read from there":
+        "* 文字認識した本文を Zotero のその論文に足した（_ocr.md の添付）。次からはそれを読む",
     "* The PDF is scanned page images, so this is text recognised by OCR: letters and numbers can be wrong. Check numbers against the page in the PDF":
         "* PDF がスキャンしたページの画像なので、これは文字認識（OCR）した本文。文字や数字を読み違えていることがある。数字は PDF のページでも確かめる",
     "Added the recognised text to Zotero as {file} (`priorwork zotero <survey> --undo` removes it)":
@@ -1220,8 +1220,8 @@ MESSAGES = {
     "Text recognised (OCR) by Priorwork with {tool} from {source}. Pages are marked `=== page N ===`":
         "Priorwork が {tool} で {source} から文字認識（OCR）した本文。ページは `=== page N ===` で区切る",
     "There is no {ext} file in the ZIP": "ZIP に {ext} のファイルが無い",
-    "the recognised text (.ocr.md) attached to the item": "文字認識した本文（.ocr.md）をアイテムに添付",
-    "the recognised text (.ocr.md) to the Zotero trash, unless changed since": "文字認識した本文（.ocr.md）を Zotero のごみ箱へ（その後に手が入っていなければ）",
+    "the recognised text (_ocr.md) attached to the item": "文字認識した本文（_ocr.md）をアイテムに添付",
+    "the recognised text (_ocr.md) to the Zotero trash, unless changed since": "文字認識した本文（_ocr.md）を Zotero のごみ箱へ（その後に手が入っていなければ）",
     # 手元の AI（視覚モデル）での文字認識（ai.py）
     "PRIORWORK_AI_URL must be an http:// or https:// address (for example http://localhost:11434/v1 for Ollama)":
         "PRIORWORK_AI_URL は http:// か https:// のアドレスにする（例: Ollama なら http://localhost:11434/v1）",

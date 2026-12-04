@@ -74,7 +74,7 @@ def find_zotero_pdf(doi: str, data_dir: Optional[Path] = None) -> Optional[Path]
 
 
 def find_zotero_ocr(doi: str, data_dir: Optional[Path] = None) -> Optional[Path]:
-    """手元の Zotero に、Priorwork が文字認識して足した本文（`*.ocr.md`）があれば、そのファイル。"""
+    """手元の Zotero に、Priorwork が文字認識して足した本文（`*_ocr.md`）があれば、そのファイル。"""
     from .zotero import OCR_SUFFIX
     found = _local_attachments(doi, data_dir or zotero_data_dir(), f"lower(ia.path) LIKE '%{OCR_SUFFIX}'")
     return found[0] if found else None
@@ -553,7 +553,7 @@ def scanned(text: str) -> bool:
 
 def read_scanned(pdf: bytes, record: Dict[str, Any], source: str, zotero: Any,
                  zitem: Any) -> Tuple[str, int, str, str]:
-    """画像だけの PDF の本文: 前に文字認識して Zotero に置いた本文（`*.ocr.md`）があればそれを、無ければ
+    """画像だけの PDF の本文: 前に文字認識して Zotero に置いた本文（`*_ocr.md`）があればそれを、無ければ
     Refolio（`refolio text`: 文字層 → NDLOCR-Lite → 手元の AI）で文字認識する。(テキスト, ページ数, "zotero" / "refolio", 使った道具の名前)。"""
     from .zotero import ZoteroError
     import sys
@@ -595,7 +595,7 @@ def read_scanned(pdf: bytes, record: Dict[str, Any], source: str, zotero: Any,
 
 def attach_ocr(text: str, record: Dict[str, Any], pdf_name: str, source: str, zotero: Any,
                zitem: Any, tool: str = "Refolio") -> Optional[Dict[str, Any]]:
-    """文字認識した本文を、Zotero のその論文のアイテムに子の添付 `<PDF の名前>.ocr.md` として足す
+    """文字認識した本文を、Zotero のその論文のアイテムに子の添付 `<PDF の名前>_ocr.md` として足す
     （ZOTERO_WRITE=1 のときだけ）。足したら {key, version, parent, filename}。"""
     from .zotero import OCR_SUFFIX, ZoteroError
     import sys
@@ -606,8 +606,8 @@ def attach_ocr(text: str, record: Dict[str, Any], pdf_name: str, source: str, zo
         item = zitem or zotero.find_item(record, warn=False)
         if not item:
             return None
-        stem = re.sub(r"(?i)\.pdf$", "", pdf_name) or re.sub(r"[^\w.-]+", "_", record.get("title", "paper"))[:60]
-        filename = stem + OCR_SUFFIX
+        stem = re.sub(r"(?i)\.pdf$", "", pdf_name) or re.sub(r"[^\w-]+", "_", record.get("title", "paper"))[:60]
+        filename = stem.replace(".", "_") + OCR_SUFFIX   # ピリオドは拡張子の 1 つだけ（Zotero で困らないように）
         done = zotero.attach_text(item["key"], filename, text, note=t(
             "Text recognised (OCR) by Priorwork with {tool} from {source}. Pages are marked `=== page N ===`",
             tool=tool, source=source))

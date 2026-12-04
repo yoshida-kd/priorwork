@@ -335,7 +335,7 @@ pages). Only the extracted text is kept, in `.priorwork/cache/fulltext/`. A fail
   local vision model. Without Refolio, `fulltext` says how to install it. The info says
   `"ocr": "refolio"` and the output warns that letters and numbers can be misread: check numbers
   against the PDF page. With `ZOTERO_WRITE=1` and the paper in Zotero, the text is attached to the
-  item as `<PDF name>.ocr.md` (tag `priorwork:ocr`; its note names what read it), logged with the
+  item as `<PDF name>_ocr.md` (tag `priorwork:ocr`; its note names what read it), logged with the
   survey's Zotero writes (`zotero --undo` trashes it). Next time, on any machine, `fulltext` reads
   that attachment (`"ocr": "zotero"`) instead of recognising the pages again. With WebDAV, the share
   must be writable for this; if it is not, nothing is added and the text stays in the local cache.

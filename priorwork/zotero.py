@@ -13,7 +13,7 @@ Zotero 連携。既定は読み取り専用で、設定で許可したときだ�
 コレクションを結び付けたときだけ行う。することは「採用論文をそのコレクションに入れる」だけ:
 ライブラリに同じ DOI（無ければタイトル）のアイテムがあれば、そのコレクションに足す。無ければ書誌から作る。
 ほかのアイテムの中身・ほかのコレクションには触らない。もう一つ、画像だけの PDF を Priorwork が文字認識（OCR）したときは、
-その本文を `<PDF の名前>.ocr.md` という子の添付としてそのアイテムに足す（WebDAV か Zotero File Storage に置く）。
+その本文を `<PDF の名前>_ocr.md` という子の添付としてそのアイテムに足す（WebDAV か Zotero File Storage に置く）。
 次からは文字認識し直さずにこれを読み、ほかのマシンでも使える。書いたものは状態ファイルに記録し、
 `--undo` で Priorwork が書いたものだけを戻す（作ったアイテムはごみ箱へ。ユーザーが手を入れたものは残す）。
 
@@ -46,7 +46,7 @@ API_BASE = "https://api.zotero.org"
 INDEX_PATH = CACHE_DIR / "zotero" / "index.json"
 MAX_RETRIES = 5
 MAX_PDF_BYTES = 100 * 1024 * 1024
-OCR_SUFFIX = ".ocr.md"   # Priorwork が文字認識した本文の添付の名前の終わり
+OCR_SUFFIX = "_ocr.md"   # Priorwork が文字認識した本文の添付の名前の終わり
 OCR_TAG = "priorwork:ocr"
 KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ"   # Zotero のアイテムのキーに使う文字
 WRITE_BATCH = 50   # Zotero の API が一度に受け付けるアイテムの数
@@ -399,7 +399,7 @@ class ZoteroClient:
         return [i for i in self.refresh_children(parent_key) if i["contentType"] == "application/pdf"]
 
     def ocr_attachments(self, parent_key: str) -> List[Dict[str, Any]]:
-        """Priorwork が文字認識して足した本文（`*.ocr.md`）の添付。"""
+        """Priorwork が文字認識して足した本文（`*_ocr.md`）の添付。"""
         return [i for i in self.index["items"].values()
                 if i["parentItem"] == parent_key and i["filename"].lower().endswith(OCR_SUFFIX)]
 
@@ -422,7 +422,7 @@ class ZoteroClient:
         return self._download(attachment, ".pdf")
 
     def download_text(self, attachment: Dict[str, Any]) -> str:
-        """文字の添付（OCR の本文の `.ocr.md`）を取得する。"""
+        """文字の添付（OCR の本文の `_ocr.md`）を取得する。"""
         return self._download(attachment, OCR_SUFFIX).decode("utf-8", errors="replace")
 
     def _download(self, attachment: Dict[str, Any], ext: str) -> bytes:

@@ -211,7 +211,7 @@ export interface ZoteroWrite {
     number: number;
     title: string;
     /** create: 書誌から作る / collect: ライブラリにあるアイテムをコレクションに足す /
-     *  ocr: 文字認識した本文（`.ocr.md`）をアイテムに添付した（`fulltext` が書く。古い CLI には無い） */
+     *  ocr: 文字認識した本文（`_ocr.md`）をアイテムに添付した（`fulltext` が書く。古い CLI には無い） */
     action: 'create' | 'collect' | 'ocr';
     key: string;
     done?: boolean;

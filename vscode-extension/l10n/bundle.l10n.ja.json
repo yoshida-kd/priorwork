@@ -380,7 +380,7 @@
   "Open {0} in a new window": "{0} を新しいウィンドウで開く",
   "Open in a New Window": "新しいウィンドウで開く",
   "Priorwork: created {0} in its own folder {1} (branch {2}). Work on it there; this folder stays as it is.": "Priorwork: {0} を専用のフォルダ {1}（ブランチ {2}）に作りました。作業はそちらで行います。このフォルダはそのままです。",
-  "Allowed to write, it also attaches the text it recognises from a scanned PDF to that paper (.ocr.md), so the PDF is not read by OCR again.": "書き込みを許すと、スキャンした PDF から文字認識した本文もその論文に添付します（.ocr.md）。次からはその PDF を文字認識し直しません。",
+  "Allowed to write, it also attaches the text it recognises from a scanned PDF to that paper (_ocr.md), so the PDF is not read by OCR again.": "書き込みを許すと、スキャンした PDF から文字認識した本文もその論文に添付します（_ocr.md）。次からはその PDF を文字認識し直しません。",
   "Address of the server (for Ollama: http://localhost:11434/v1)": "サーバーのアドレス（Ollama なら http://localhost:11434/v1）",
   "Vision model (for example qwen2.5vl:7b)": "視覚モデル（例: qwen2.5vl:7b）",
   "Local AI for scanned PDFs": "スキャンした PDF を読む手元の AI",

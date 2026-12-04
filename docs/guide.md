@@ -299,7 +299,7 @@ to the survey (below), Priorwork puts the included papers into that collection i
   adds it when you agree; in full auto it adds without stopping; in manual it asks each time.
 - No PDFs come with the items: select them in Zotero, right-click → **Find Full Text**.
 - When it reads a scanned PDF by OCR ([5.3](#53-full-texts)), it attaches the recognised text to
-  that paper's item as `<PDF name>.ocr.md`. Undo removes these too.
+  that paper's item as `<PDF name>_ocr.md`. Undo removes these too.
 - **Undo What Priorwork Added…** (or asking the agent to undo it)
   takes back only what Priorwork wrote. Items it made go to the Zotero trash, except those you changed
   or attached a file to since; items that were already in your library only leave the collection.
@@ -517,7 +517,7 @@ for scanned PDFs**, give the server's address (for Ollama, `http://localhost:114
 model; it reads the pages NDLOCR-Lite cannot, taking tens of seconds a page. No API key is used, and
 pages go only to a server on this machine. OCR can misread letters and numbers, so the agent is told
 to check numbers against the PDF. If you let Priorwork write to Zotero ([7.2](#72-zotero)), the
-recognised text is attached to the paper in Zotero as `<PDF name>.ocr.md`, and from then on it is
+recognised text is attached to the paper in Zotero as `<PDF name>_ocr.md`, and from then on it is
 read from there, on any machine, without OCR again.
 
 ### 5.4 When a paper is no longer included

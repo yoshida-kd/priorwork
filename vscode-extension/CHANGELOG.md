@@ -23,7 +23,7 @@ released together, under one version number.
   error says how to install it. The output and the agent's instructions warn that OCR can misread
   numbers. `doctor` says how scanned PDFs are read and checks the AI server.
 - **The OCR text is kept in Zotero.** With `ZOTERO_WRITE=1` and the paper in Zotero, the recognised
-  text is attached to the item as `<PDF name>.ocr.md` (tag `priorwork:ocr`; its note names what read
+  text is attached to the item as `<PDF name>_ocr.md` (tag `priorwork:ocr`; its note names what read
   it), logged with the survey's Zotero writes so that `zotero --undo` trashes it. From then on, on
   any machine, `fulltext` reads it instead of recognising the pages again. On WebDAV the file goes up
   first and the item is made only once it is there, so a read-only share leaves nothing behind.

@@ -1,4 +1,4 @@
-"""画像だけの PDF: Refolio（refolio text）で文字認識（OCR）し、その本文を Zotero の子の添付 `.ocr.md` に残して次から使う。"""
+"""画像だけの PDF: Refolio（refolio text）で文字認識（OCR）し、その本文を Zotero の子の添付 `_ocr.md` に残して次から使う。"""
 import io
 import json
 import zipfile
@@ -87,7 +87,7 @@ def test_attaching_the_text_through_webdav(tmp_path, monkeypatch):
     z = client(tmp_path)
     server = Server(z)
     monkeypatch.setattr(zotero.requests, "request", server)
-    done = z.attach_text("P", "Mintzberg-1980.ocr.md", OCR_TEXT, note="OCR")
+    done = z.attach_text("P", "Mintzberg-1980_ocr.md", OCR_TEXT, note="OCR")
     key = done["key"]
     assert len(key) == 8 and done["version"] == 5
     # ファイルを先に置き、置けてから添付を作る（WebDAV で同期するときの印 md5・mtime も添付に書く）
@@ -96,7 +96,7 @@ def test_attaching_the_text_through_webdav(tmp_path, monkeypatch):
     assert (made["parentItem"], made["linkMode"], made["contentType"]) == ("P", "imported_file", "text/markdown")
     assert made["tags"] == [{"tag": "priorwork:ocr"}] and made["md5"] and made["mtime"]
     with zipfile.ZipFile(io.BytesIO(server.files[f"{key}.zip"])) as zf:
-        assert zf.read("Mintzberg-1980.ocr.md").decode() == OCR_TEXT
+        assert zf.read("Mintzberg-1980_ocr.md").decode() == OCR_TEXT
     assert made["md5"].encode() in server.files[f"{key}.prop"]
     # 足した添付は一覧に入り、次からは文字認識し直さずに読める
     (att,) = z.ocr_attachments("P")
@@ -108,7 +108,7 @@ def test_a_read_only_webdav_share_leaves_nothing_in_zotero(tmp_path, monkeypatch
     server = Server(z, webdav_writable=False)
     monkeypatch.setattr(zotero.requests, "request", server)
     with pytest.raises(zotero.ZoteroError, match="WebDAV"):
-        z.attach_text("P", "x.ocr.md", OCR_TEXT)
+        z.attach_text("P", "x_ocr.md", OCR_TEXT)
     assert not server.items and not [c for c in server.calls if "api.zotero.org" in c[1]]
 
 
@@ -116,7 +116,7 @@ def test_attaching_the_text_through_zotero_storage(tmp_path, monkeypatch):
     z = client(tmp_path, webdav=False)
     server = Server(z)
     monkeypatch.setattr(zotero.requests, "request", server)
-    assert z.attach_text("P", "x.ocr.md", OCR_TEXT)["key"] == "ATT"
+    assert z.attach_text("P", "x_ocr.md", OCR_TEXT)["key"] == "ATT"
     assert server.files["s3"] == b"<p>" + OCR_TEXT.encode() + b"</p>"
     assert [d for m, u, j, d in server.calls if u.endswith("/items/ATT/file")][-1] == {"upload": "UK"}
 
@@ -128,7 +128,7 @@ def test_nothing_is_written_without_zotero_write(tmp_path, monkeypatch):
     assert fulltext.attach_ocr(OCR_TEXT, {"doi": "10.1/scan", "title": "Structure in fives"}, "a.pdf", "x", z,
                                None) is None
     with pytest.raises(zotero.ZoteroError, match="ZOTERO_WRITE"):
-        z.attach_text("P", "x.ocr.md", OCR_TEXT)
+        z.attach_text("P", "x_ocr.md", OCR_TEXT)
     assert not server.calls
 
 
@@ -148,7 +148,7 @@ def ws(tmp_path, monkeypatch, capsys):
              status=INCLUDED)
     s.save()
     s.render()
-    pdf = tmp_path / "Mintzberg-1980.pdf"
+    pdf = tmp_path / "Mintzberg.1980.pdf"   # 名前のピリオドは _ にする
     pdf.write_bytes(b"%PDF-1.4 scanned")
 
     def run(*argv, code=0):
@@ -182,7 +182,7 @@ def test_a_scanned_pdf_is_recognised_and_attached_to_zotero(ws, tmp_path, monkey
     monkeypatch.setattr(cli.ZoteroClient, "from_env", classmethod(lambda cls: z))
 
     done = ws("fulltext", ws.name, "1", "--pdf", ws.pdf)
-    assert "文字認識" in done.out and "Mintzberg-1980.ocr.md" in done.err and "Refolio" in done.err
+    assert "文字認識" in done.out and "Mintzberg_1980_ocr.md" in done.err and "Refolio" in done.err
     assert ocr_calls == [(b"%PDF-1.4 scanned", None)]     # AI を設定していなければ、つなぎ先は渡さない
     info = Survey.load(ws.name).get(1)["fulltext"]
     key = info["zotero_attachment"]
@@ -206,7 +206,7 @@ def test_a_scanned_pdf_is_recognised_and_attached_to_zotero(ws, tmp_path, monkey
 
 
 def test_a_local_ocr_text_is_read_first(ws, tmp_path, monkeypatch):
-    local = tmp_path / "Mintzberg-1980.ocr.md"
+    local = tmp_path / "Mintzberg-1980_ocr.md"
     local.write_text(OCR_TEXT, encoding="utf-8")
     monkeypatch.setattr(fulltext, "find_zotero_ocr", lambda doi: local)
     monkeypatch.setattr(scan, "command", lambda: ["refolio"])

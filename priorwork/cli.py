@@ -1325,7 +1325,7 @@ def cmd_fulltext(args, client):
         print(t("* The PDF is scanned page images, so this is text recognised by OCR: letters and numbers can be wrong. "
                 "Check numbers against the page in the PDF"))
         if info.get("zotero_attachment"):
-            print(t("* Added the recognised text to the paper in Zotero (an .ocr.md attachment); next time it is read "
+            print(t("* Added the recognised text to the paper in Zotero (an _ocr.md attachment); next time it is read "
                     "from there"))
     elif info.get("extractor") == "docling":
         print(t("* Read with Docling: headings and tables are kept as Markdown"))
@@ -1432,12 +1432,12 @@ def print_written(written: List[Dict[str, Any]], coll: Dict[str, str], add: bool
     else:
         print(t("Would undo (nothing written yet):") if dry_run else t("Undid what Priorwork wrote to Zotero:"))
     labels = {"create": t("new item from the bibliographic data"), "collect": t("item already in the library"),
-              "ocr": t("the recognised text (.ocr.md) attached to the item"),
+              "ocr": t("the recognised text (_ocr.md) attached to the item"),
               "trash": t("to the Zotero trash"), "keep": t("kept (changed in Zotero since)"),
               "uncollect": t("out of the collection"), "gone": t("no longer in Zotero")}
     if not add and dry_run:   # 作ったアイテムに手が入ったかは、書くときに確かめる
         labels.update(create=t("to the Zotero trash, unless changed in Zotero since"), collect=labels["uncollect"],
-                      ocr=t("the recognised text (.ocr.md) to the Zotero trash, unless changed since"))
+                      ocr=t("the recognised text (_ocr.md) to the Zotero trash, unless changed since"))
     for w in written:
         if not dry_run and not w.get("done"):
             what = t("failed: {error}", error=w.get("error", ""))
