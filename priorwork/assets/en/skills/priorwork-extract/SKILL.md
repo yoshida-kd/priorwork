@@ -39,6 +39,8 @@ In a survey made from a manuscript (`priorwork-manuscript`), the papers the draf
 
    If the source is "Zotero's index text (no page breaks)", do not give page numbers; write "(page not checked)".
 
+   A scanned PDF (page images only) is read by OCR with Refolio (`refolio text`: NDLOCR-Lite, or a local vision model set in this machine's settings) when it is installed; the output says so. OCR can misread letters and numbers: give a number only where the text around it reads cleanly, and otherwise say in the card's notes that it comes from OCR text. If it cannot be read, `fulltext` fails and says how to set it up: do not install Refolio or its OCR yourself (`refolio setup --ocr` downloads about 0.5 GB) or start an AI server; list those papers in your final report and tell the user that installing Refolio (`pip install "priorwork[ocr]"`, then `refolio setup --ocr`), or setting a local vision model, would let you read them.
+
    **Read it by parts** rather than opening the whole file. The references are kept apart already.
 
    ```bash

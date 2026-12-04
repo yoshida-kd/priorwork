@@ -66,19 +66,34 @@ def zotero_data_dir() -> Path:
 def find_zotero_pdf(doi: str, data_dir: Optional[Path] = None) -> Optional[Path]:
     """Zotero の zotero.sqlite を読み取り専用で開き、DOI が一致する論文の添付 PDF を返す。"""
     data_dir = data_dir or zotero_data_dir()
+    found = _local_attachments(doi, data_dir, "ia.contentType = 'application/pdf'")
+    if len(found) < 2:
+        return found[0] if found else None
+    # 同じ論文に PDF がいくつもあれば、ワーキングペーパー版でないものを選ぶ
+    return found[best_pdf([p.read_bytes() for p in found])]
+
+
+def find_zotero_ocr(doi: str, data_dir: Optional[Path] = None) -> Optional[Path]:
+    """手元の Zotero に、Priorwork が文字認識して足した本文（`*.ocr.md`）があれば、そのファイル。"""
+    from .zotero import OCR_SUFFIX
+    found = _local_attachments(doi, data_dir or zotero_data_dir(), f"lower(ia.path) LIKE '%{OCR_SUFFIX}'")
+    return found[0] if found else None
+
+
+def _local_attachments(doi: str, data_dir: Path, where: str) -> List[Path]:
     db = data_dir / "zotero.sqlite"
     if not doi or not db.exists():
-        return None
+        return []
     # immutable=1: Zotero 起動中（DB ロック中）でも読める。書き込みは一切しない
     conn = sqlite3.connect(f"file:{db}?immutable=1", uri=True)
     try:
         rows = conn.execute(
-            """
+            f"""
             SELECT att.key, ia.path
             FROM itemData d
             JOIN fields f ON f.fieldID = d.fieldID AND f.fieldName = 'DOI'
             JOIN itemDataValues v ON v.valueID = d.valueID
-            JOIN itemAttachments ia ON ia.parentItemID = d.itemID AND ia.contentType = 'application/pdf'
+            JOIN itemAttachments ia ON ia.parentItemID = d.itemID AND {where}
             JOIN items att ON att.itemID = ia.itemID
             WHERE lower(trim(v.value)) = lower(?)
             """,
@@ -96,10 +111,7 @@ def find_zotero_pdf(doi: str, data_dir: Optional[Path] = None) -> Optional[Path]
             candidate = Path(path)  # リンクされたファイル（絶対パス）
         if candidate.exists():
             found.append(candidate)
-    if len(found) < 2:
-        return found[0] if found else None
-    # 同じ論文に PDF がいくつもあれば、ワーキングペーパー版でないものを選ぶ
-    return found[best_pdf([p.read_bytes() for p in found])]
+    return found
 
 
 # 表紙の上のほうだけを見る（掲載版の 1 ページ目の脚注にも "NBER" や "working paper" は出てくる）
@@ -218,16 +230,21 @@ def _extract_pypdf(pdf: bytes) -> Tuple[str, int]:
     return "".join(pages).strip(), len(reader.pages)
 
 
+def _docling() -> Any:
+    """Docling の変換器（モデルの読み込みは重いので、1 回だけ作る）。"""
+    global _docling_converter
+    if _docling_converter is None:
+        from docling.document_converter import DocumentConverter
+        _docling_converter = DocumentConverter()
+    return _docling_converter
+
+
 def _extract_docling(pdf: bytes) -> Tuple[str, int]:
     """Docling で、ページごとの Markdown（見出し・表。ページのヘッダー・フッターは除かれる）にする。
     ページの印は pypdf と同じ形にする（カードのページと check の照合が使う）。"""
-    global _docling_converter
     from docling.datamodel.base_models import DocumentStream
-    from docling.document_converter import DocumentConverter
 
-    if _docling_converter is None:      # モデルの読み込みは重いので、1 回だけ
-        _docling_converter = DocumentConverter()
-    doc = _docling_converter.convert(DocumentStream(name="paper.pdf", stream=io.BytesIO(pdf))).document
+    doc = _docling().convert(DocumentStream(name="paper.pdf", stream=io.BytesIO(pdf))).document
     n = doc.num_pages()
     pages = [f"\n\n=== page {i} ===\n\n" + compact_markdown(doc.export_to_markdown(page_no=i)) for i in range(1, n + 1)]
     return "".join(pages).strip(), n
@@ -429,22 +446,23 @@ def fetch_fulltext(entry: Dict[str, Any], client: Any, pdf_path: Optional[str] =
     record = entry["record"]
     attempts = []
     pdf, source, text, n_pages, version = None, "", None, None, ""
+    pdf_name, zitem = "", None    # PDF のファイル名（OCR の本文の名前に使う）・Zotero のアイテム
 
     if pdf_path:
         path = Path(pdf_path).expanduser()
         if not path.exists():
             raise FulltextError(t("No such file: {path}", path=path))
-        pdf, source = path.read_bytes(), f"file:{path}"
+        pdf, source, pdf_name = path.read_bytes(), f"file:{path}", path.name
     if pdf is None:
         zpath = find_zotero_pdf(record.get("doi", ""))
         if zpath:
-            pdf, source = zpath.read_bytes(), f"zotero:{zpath}"
+            pdf, source, pdf_name = zpath.read_bytes(), f"zotero:{zpath}", zpath.name
         elif (zotero_data_dir() / "zotero.sqlite").exists():
             attempts.append(t("No PDF in the local Zotero ({path})", path=zotero_data_dir()))
 
     if pdf is None and zotero is not None:
         try:
-            item = zotero.find_item(record)
+            item = zitem = zotero.find_item(record)
             attachments = zotero.pdf_attachments(item["key"], refresh=True) if item else []
             if not item:
                 attempts.append(t("Not in the Zotero library (matched by DOI and title)"))
@@ -455,11 +473,11 @@ def fetch_fulltext(entry: Dict[str, Any], client: Any, pdf_path: Optional[str] =
             got = []
             for att in attachments[:MAX_ATTACHMENTS]:
                 try:
-                    got.append((zotero.download_pdf(att), f"zotero:{att['key']} ({att['filename']})"))
+                    got.append((zotero.download_pdf(att), f"zotero:{att['key']} ({att['filename']})", att["filename"]))
                 except ZoteroError as e:
                     attempts.append(str(e))
             if got:   # いくつもあれば、ワーキングペーパー版でないものを読む
-                pdf, source = got[best_pdf([g[0] for g in got]) if len(got) > 1 else 0]
+                pdf, source, pdf_name = got[best_pdf([g[0] for g in got]) if len(got) > 1 else 0]
             if pdf is None:
                 for att in attachments:
                     ft = zotero.indexed_fulltext(att["key"])
@@ -499,17 +517,20 @@ def fetch_fulltext(entry: Dict[str, Any], client: Any, pdf_path: Optional[str] =
                             "\n  → " + t("Attach the PDF in Zotero, or give it with `--pdf <path>`"))
 
     engine = pdf_engine() if pdf is not None else ""
+    ocr, tool = "", ""   # 文字認識した本文: "refolio"（いま認識した）/ "zotero"（前に認識して Zotero に置いたもの）
     if pdf is not None:
         text, n_pages = extract_text(pdf, engine)
+        if scanned(text):
+            text, n_pages, ocr, tool = read_scanned(pdf, record, source, zotero, zitem)
     if len(text) < 500:
         raise FulltextError(t("Could not extract text from the PDF (probably a scanned image): {source}", source=source))
-    if pdf is not None:
+    if pdf is not None and scanned(text):
         pages, chars = content_chars(text)
-        if pages >= 2 and chars < MIN_CHARS_PER_PAGE * pages:
-            raise FulltextError(t("Could not extract text from the PDF (probably a scanned image): {source}",
-                                  source=source) + "\n  " + t(
-                "Apart from a line repeated on every page, there are only {chars} characters in {pages} pages. "
-                "Get a PDF with text (or run OCR on it) and give it with `--pdf <path>`", chars=chars, pages=pages))
+        raise FulltextError(t("Could not extract text from the PDF (probably a scanned image): {source}",
+                              source=source) + "\n  " + t(
+            "Apart from a line repeated on every page, there are only {chars} characters in {pages} pages. "
+            "Get a PDF with text (or run OCR on it) and give it with `--pdf <path>`", chars=chars, pages=pages))
+    zotero_ocr = attach_ocr(text, record, pdf_name, source, zotero, zitem, tool) if ocr == "refolio" else None
     out_dir.mkdir(parents=True, exist_ok=True)
     safe_key = re.sub(r"[^\w.-]+", "_", entry["key"])[:80]
     out = out_dir / f"{entry['number']:03d}_{safe_key}.txt"
@@ -517,4 +538,82 @@ def fetch_fulltext(entry: Dict[str, Any], client: Any, pdf_path: Optional[str] =
     return {"path": str(out.relative_to(ROOT) if out.is_relative_to(ROOT) else out),
             "source": source, "pages": n_pages, "chars": saved["chars"], "page_markers": pdf is not None,
             "version": version, "working_paper": pdf is not None and working_paper_text(text),
-            "references_chars": saved["references_chars"], "extractor": last_engine if pdf is not None else "text"}
+            "references_chars": saved["references_chars"],
+            "extractor": ("ocr" if ocr else last_engine) if pdf is not None else "text",
+            **({"ocr": ocr} if ocr else {}), **({"zotero_ocr": zotero_ocr} if zotero_ocr else {})}
+
+
+def scanned(text: str) -> bool:
+    """文字を持たない（スキャンした画像の）PDF から取り出したテキストか。"""
+    if len(text) < 500:
+        return True
+    pages, chars = content_chars(text)
+    return pages >= 2 and chars < MIN_CHARS_PER_PAGE * pages
+
+
+def read_scanned(pdf: bytes, record: Dict[str, Any], source: str, zotero: Any,
+                 zitem: Any) -> Tuple[str, int, str, str]:
+    """画像だけの PDF の本文: 前に文字認識して Zotero に置いた本文（`*.ocr.md`）があればそれを、無ければ
+    Refolio（`refolio text`: 文字層 → NDLOCR-Lite → 手元の AI）で文字認識する。(テキスト, ページ数, "zotero" / "refolio", 使った道具の名前)。"""
+    from .zotero import ZoteroError
+    import sys
+
+    local = find_zotero_ocr(record.get("doi", ""))
+    if local:
+        text = local.read_text(encoding="utf-8", errors="replace")
+        return text, len(pages_of(text)), "zotero", ""
+    if zotero is not None:
+        try:
+            item = zitem or zotero.find_item(record, warn=False)
+            for att in zotero.ocr_attachments(item["key"]) if item else []:
+                text = zotero.download_text(att)
+                if not scanned(text):
+                    return text, len(pages_of(text)), "zotero", ""
+        except ZoteroError as e:
+            print("[Notice] " + str(e), file=sys.stderr)
+    from . import ai, scan
+    try:
+        ep = ai.endpoint()
+    except ai.AIError as e:
+        ep = None
+        print("[Notice] " + str(e), file=sys.stderr)
+    if not scan.command():
+        raise FulltextError(t("Could not extract text from the PDF (probably a scanned image): {source}",
+                              source=source) + "\n  → " + t(
+            "To read it, install Refolio, which recognises the text on the page images on this machine: "
+            "`{install}`, then `refolio setup --ocr` (NDLOCR-Lite), or set a local AI (AI_URL and AI_MODEL in "
+            "~/.config/refolio/env). Or give a PDF with text with `--pdf <path>`", install=scan.INSTALL))
+    print("[Notice] " + t("The PDF is scanned page images; recognising the text with Refolio (OCR). This takes a few "
+                          "seconds a page"), file=sys.stderr)
+    try:
+        text, n, engines = scan.read(pdf, ep)
+    except scan.ScanError as e:
+        raise FulltextError(t("Could not extract text from the PDF (probably a scanned image): {source}",
+                              source=source) + "\n  → " + str(e))
+    return text, n, "refolio", scan.tools(engines, ep)
+
+
+def attach_ocr(text: str, record: Dict[str, Any], pdf_name: str, source: str, zotero: Any,
+               zitem: Any, tool: str = "Refolio") -> Optional[Dict[str, Any]]:
+    """文字認識した本文を、Zotero のその論文のアイテムに子の添付 `<PDF の名前>.ocr.md` として足す
+    （ZOTERO_WRITE=1 のときだけ）。足したら {key, version, parent, filename}。"""
+    from .zotero import OCR_SUFFIX, ZoteroError
+    import sys
+
+    if zotero is None or not zotero.write:
+        return None
+    try:
+        item = zitem or zotero.find_item(record, warn=False)
+        if not item:
+            return None
+        stem = re.sub(r"(?i)\.pdf$", "", pdf_name) or re.sub(r"[^\w.-]+", "_", record.get("title", "paper"))[:60]
+        filename = stem + OCR_SUFFIX
+        done = zotero.attach_text(item["key"], filename, text, note=t(
+            "Text recognised (OCR) by Priorwork with {tool} from {source}. Pages are marked `=== page N ===`",
+            tool=tool, source=source))
+        print("[Notice] " + t("Added the recognised text to Zotero as {file} (`priorwork zotero <survey> --undo` "
+                              "removes it)", file=filename), file=sys.stderr)
+        return {**done, "parent": item["key"], "filename": filename}
+    except ZoteroError as e:
+        print("[Notice] " + t("Could not add the recognised text to Zotero: {error}", error=e), file=sys.stderr)
+        return None

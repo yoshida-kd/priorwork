@@ -1,4 +1,5 @@
-// settings.ts — 設定のページ（webview）。API キー・Zotero（.env）と SSCI リストを、ファイルを開かずに設定する。
+// settings.ts — 設定のページ（webview）。API キー・Zotero・手元の AI と SSCI リストを、ファイルを開かずに設定する。
+// キーはこのマシンの設定（~/.config/refolio/env。Octavo・Refolio と共有）に、ワークスペースの .env に値があるものは .env に。
 //
 // 読むのも書くのも `priorwork settings`。キーの値はページに出さず（CLI も返さない）、書くときは標準入力で渡す。
 import * as vscode from 'vscode';
@@ -20,7 +21,8 @@ type Msg =
     | { type: 'save'; values: Values }
     | { type: 'check'; values: Values }
     | { type: 'importSsci'; values: Values }
-    | { type: 'importScie'; values: Values };
+    | { type: 'importScie'; values: Values }
+    | { type: 'moveToMachine'; values: Values };
 
 function esc(s: unknown): string {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
@@ -73,6 +75,13 @@ export class SettingsPanel implements vscode.Disposable {
                 await this.importSsci();
             } else if (m.type === 'importScie') {
                 await this.importScie();
+            } else if (m.type === 'moveToMachine') {
+                const r = await runJson<SettingsReport>(this.model.root, ['settings', '--move-to-machine']);
+                this.model.refresh();
+                const left = r.items.filter((i) => i.source === 'workspace' && i.key !== 'ZOTERO_WRITE').map((i) => i.key);
+                void (left.length
+                    ? vscode.window.showWarningMessage(vscode.l10n.t('Priorwork: not moved, because this computer\'s settings have another value: {0}. Remove one of them here.', left.join(', ')))
+                    : vscode.window.showInformationMessage(vscode.l10n.t('Priorwork: moved the keys to this computer\'s settings ({0}).', r.machine ?? '')));
             }
         } catch (e) {
             this.actions.fail(e);
@@ -156,6 +165,8 @@ export class SettingsPanel implements vscode.Disposable {
             ZOTERO_WEBDAV_URL: L.t('URL of the folder that holds the PDF zips (the URL set in Zotero, plus zotero/)'),
             ZOTERO_WEBDAV_USER: L.t('User name'),
             ZOTERO_WEBDAV_PASSWORD: L.t('Password (an app password with read-only access is safer)'),
+            PRIORWORK_AI_URL: L.t('Address of the server (for Ollama: http://localhost:11434/v1)'),
+            PRIORWORK_AI_MODEL: L.t('Vision model (for example qwen2.5vl:7b)'),
         };
         const link = (url: string, text: string): string => `<a href="${esc(url)}">${esc(text)}</a>`;
         const groups: { title: string; note: string; keys: string[] }[] = [
@@ -172,14 +183,20 @@ export class SettingsPanel implements vscode.Disposable {
               keys: ['NCBI_API_KEY'] },
             { title: 'Zotero',
               note: L.t('Optional: shows which included papers are in Zotero and gets full texts from the PDFs attached there. Read only, unless you let Priorwork add the included papers to the collection you link to the survey (it never changes or deletes your items, and can undo what it added).') + ' '
+                  + L.t('Allowed to write, it also attaches the text it recognises from a scanned PDF to that paper (.ocr.md), so the PDF is not read by OCR again.') + ' '
                   + link('https://www.zotero.org/settings/keys', L.t('Create a key with only "Allow library access"')),
               keys: ['ZOTERO_API_KEY', 'ZOTERO_USER_ID', 'ZOTERO_WRITE', 'ZOTERO_DATA_DIR'] },
             { title: L.t('Zotero file sync through WebDAV'),
               note: L.t('Only if Zotero syncs its files through WebDAV (Nextcloud and the like).'),
               keys: ['ZOTERO_WEBDAV_URL', 'ZOTERO_WEBDAV_USER', 'ZOTERO_WEBDAV_PASSWORD'] },
+            { title: L.t('Local AI for scanned PDFs'),
+              note: L.t('Optional. Scanned PDFs are read by Refolio (pip install "priorwork[ocr]", then refolio setup --ocr). A vision model on a server on this computer (Ollama, LM Studio and the like, the same one Octavo uses) reads the pages its OCR cannot. No API key is used.'),
+              keys: ['PRIORWORK_AI_URL', 'PRIORWORK_AI_MODEL'] },
         ];
         const field = (i: SettingItem): string => {
-            const label = `<span>${esc(labels[i.key] ?? i.key)} <code>${esc(i.key)}</code></span>`;
+            const from = i.source === 'workspace' && i.key !== 'ZOTERO_WRITE'
+                ? ` <span class="muted">(${esc(L.t('from this workspace\'s .env'))})</span>` : '';
+            const label = `<span>${esc(labels[i.key] ?? i.key)} <code>${esc(i.key)}</code>${from}</span>`;
             if (FLAGS.has(i.key)) {
                 const on = /^(1|true|yes|on)$/i.test(i.value.trim());
                 return `<label class="field flag"><input type="checkbox" data-key="${esc(i.key)}" data-flag="1"
@@ -210,7 +227,12 @@ export class SettingsPanel implements vscode.Disposable {
           </section>` : '';
         return `
         <h1>${esc(L.t('Priorwork Settings'))}</h1>
-        <p class="muted">${esc(L.t('Saved in .env in the workspace, which is kept out of Git. Keys are never shown here.'))}</p>
+        <p class="muted">${esc(r.machine
+            ? L.t('Saved for this whole computer in {0}, shared by every workspace, Octavo and Refolio (readable only by you). A value in the workspace\'s .env wins over it. Keys are never shown here.', r.machine)
+            : L.t('Saved in .env in the workspace, which is kept out of Git. Keys are never shown here.'))}</p>
+        ${r.items.some((i) => i.source === 'workspace' && i.key !== 'ZOTERO_WRITE') ? `
+          <p class="warning">${esc(L.t('Some keys are in this workspace\'s .env, so other workspaces, Octavo and Refolio do not see them.'))}
+            <button data-action="moveToMachine">${esc(L.t('Move to This Computer\'s Settings'))}</button></p>` : ''}
         ${sections}
         <section class="group"><h2>${esc(L.t('SSCI journal list'))}</h2>
           <p class="muted">${esc(L.t('Only Clarivate\'s Master Journal List settles whether a journal is in the SSCI. Download the SSCI list there as CSV and import it.'))}

@@ -97,7 +97,9 @@ def test_settings_reads_and_writes_through_stdin(ws, tmp_path, monkeypatch):
     st = ws("settings", "--stdin", "--json")
     items = {i["key"]: i for i in st["items"]}
     assert items["SEMANTIC_SCHOLAR_API_KEY"]["set"] and items["SEMANTIC_SCHOLAR_API_KEY"]["value"] == ""
-    assert items["ZOTERO_USER_ID"]["value"] == "42" and st["exists"] and st["ssci"]["file"] is None
+    assert items["ZOTERO_USER_ID"]["value"] == "42" and st["ssci"]["file"] is None
+    # 書く先はこのマシンの設定（どのワークスペースでも、Octavo・Refolio でも使う）。.env は作らない
+    assert st["machine_exists"] and not st["exists"] and items["ZOTERO_USER_ID"]["source"] == "machine"
     assert "abc" not in json.dumps(st)
 
 
@@ -147,8 +149,8 @@ def test_the_extension_reads_only_keys_the_cli_writes():
         "CardReport": {"number", "evidence", "evidence_options", "fields"},
         "CardField": {"key", "label", "value"},
         "EvidenceOption": {"key", "label"},
-        "SettingsReport": {"env", "exists", "items", "ssci", "scie"},
-        "SettingItem": {"key", "secret", "set", "value"},
+        "SettingsReport": {"env", "exists", "machine", "machine_exists", "items", "ssci", "scie"},
+        "SettingItem": {"key", "secret", "set", "value", "source"},
         "SsciListInfo": {"file", "journals"},
     }
     for name, keys in expected.items():

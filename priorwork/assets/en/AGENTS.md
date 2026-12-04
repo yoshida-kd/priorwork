@@ -135,7 +135,7 @@ The workspace is kept in a private GitHub repository. You may operate Git withou
 
 ## Zotero
 
-Write to Zotero only with `./priorwork zotero <survey> --add`, and only when the user has allowed it in the settings (`ZOTERO_WRITE=1` in `.env`). Otherwise the user adds to Zotero by hand. Never call the Zotero API yourself or change Zotero's data files. The setting that allows writing (`.env`) is the user's to change.
+Write to Zotero only with `./priorwork zotero <survey> --add`, and only when the user has allowed it in the settings (`ZOTERO_WRITE=1` in `.env`). (`./priorwork fulltext` also attaches the text it recognised from a scanned PDF to that paper, when allowed; `--undo` takes that back too.) Otherwise the user adds to Zotero by hand. Never call the Zotero API yourself or change Zotero's data files. The setting that allows writing (`.env`) is the user's to change.
 
 - **Every included paper is meant to be in Zotero, without exception.** Zotero is where the user manages the references for their own papers, so do not drop a paper from the list to add to Zotero because you could get its full text yourself (open access, for example).
 - **The list to add to Zotero is always `./priorwork`'s output, as it is** (`./priorwork zotero <survey> --dois`, or `--add --dry-run`). Do not reselect or trim it. Give the number not in Zotero yet in your report (`./priorwork check` gives a WARN too).

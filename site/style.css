@@ -2,8 +2,8 @@
    （訪問者の情報を外に出さないため）。色は :root のトークンだけで決める。 */
 
 :root {
-  --accent: #1f3a5f;
-  --accent-soft: #edf3f9;
+  --accent: #16832e;
+  --accent-soft: #edf6ef;
   --bg: #ffffff;
   --bg-alt: #f6f8fa;
   --text: #1f2328;
@@ -19,8 +19,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --accent: #8fb3d9;
-    --accent-soft: #16202c;
+    --accent: #6cc583;
+    --accent-soft: #12231a;
     --bg: #0d1117;
     --bg-alt: #151b23;
     --text: #e6edf3;
@@ -33,8 +33,8 @@
 }
 
 :root[data-theme="dark"] {
-  --accent: #8fb3d9;
-  --accent-soft: #16202c;
+  --accent: #6cc583;
+  --accent-soft: #12231a;
   --bg: #0d1117;
   --bg-alt: #151b23;
   --text: #e6edf3;

@@ -233,7 +233,6 @@ MESSAGES = {
     "not set": "未設定",
     "read the values to write as a JSON object from stdin (an empty string removes one)": "書き込む値を標準入力から JSON のオブジェクトで読む（空文字で削除）",
     "set": "設定済み",
-    "show or change the settings in .env (API keys, Zotero) and the SSCI list": ".env の設定（API キー・Zotero）と SSCI リストを表示・変更",
     "#{number} is not included, so it has no card": "#{number} は採用論文ではないため、カードがありません",
     "Unknown card fields: {names} (use {known})": "カードに無い欄です: {names}（使える欄: {known}）",
     "The evidence level is one of: {keys}": "確認レベルは次のいずれかです: {keys}",
@@ -455,8 +454,6 @@ MESSAGES = {
         "リモートがありません。GitHub に非公開リポジトリとして公開してください（VS Code ではサイドバーの「GitHub に公開」、または `gh repo create <名前> --private --source=. --push`）",
     "The remote is not GitHub: {urls}": "リモートが GitHub ではありません: {urls}",
     "Remote: {urls}": "リモート: {urls}",
-    "There is no .env. Set your API keys in the settings (VS Code: Priorwork's Settings; command line: `priorwork settings`)":
-        ".env がありません。設定で API キーを入れてください（VS Code では Priorwork の設定、コマンドラインでは `priorwork settings`）",
     "An API key is set": "API キーが設定されています",
     "No API key. Requests share a public pool, so searches often fail with HTTP 429":
         "API キー未設定。共有枠のため HTTP 429 で検索が失敗しやすくなります",
@@ -669,8 +666,6 @@ MESSAGES = {
         "  add SURVEY DOI...          DOI を指定して登録（既定で採用）",
     "  card SURVEY N [--set ...]  show or fill in the card of an included paper":
         "  card SURVEY N [--set ...]  採用論文のカードを表示・記入",
-    "  settings                   show or change the API keys, Zotero and the SSCI list":
-        "  settings                   API キー・Zotero・SSCI リストの設定を表示・変更",
     "  render SURVEY              regenerate the managed blocks of the Markdown":
         "  render SURVEY              Markdown の管理ブロックを再生成",
     "  export SURVEY              write the report for reading (HTML / Word / Markdown)":
@@ -1210,4 +1205,91 @@ MESSAGES = {
         "別のサーベイ（{survey}）は、この DOI を {doi} に替えました。同じようにするなら `priorwork fix {name} {number} --id {doi}`",
     "Corrections carried over from {survey}: {fields}":
         "{survey} での直しを引き継ぎました: {fields}",
+
+    # ---- OCR（画像だけの PDF）----
+    "* Added the recognised text to the paper in Zotero (an .ocr.md attachment); next time it is read from there":
+        "* 文字認識した本文を Zotero のその論文に足した（.ocr.md の添付）。次からはそれを読む",
+    "* The PDF is scanned page images, so this is text recognised by OCR: letters and numbers can be wrong. Check numbers against the page in the PDF":
+        "* PDF がスキャンしたページの画像なので、これは文字認識（OCR）した本文。文字や数字を読み違えていることがある。数字は PDF のページでも確かめる",
+    "Added the recognised text to Zotero as {file} (`priorwork zotero <survey> --undo` removes it)":
+        "文字認識した本文を {file} として Zotero に足した（`priorwork zotero <サーベイ> --undo` で消せる）",
+    "Cannot upload the file (HTTP {status}): {detail}": "ファイルを置けない（HTTP {status}）: {detail}",
+    "Cannot write {file} (HTTP {status}). To keep the recognised text in Zotero, the WebDAV share must be writable":
+        "{file} を書けない（HTTP {status}）。文字認識した本文を Zotero に残すには、WebDAV の共有が書き込めること",
+    "Could not add the recognised text to Zotero: {error}": "文字認識した本文を Zotero に足せなかった: {error}",
+    "Text recognised (OCR) by Priorwork with {tool} from {source}. Pages are marked `=== page N ===`":
+        "Priorwork が {tool} で {source} から文字認識（OCR）した本文。ページは `=== page N ===` で区切る",
+    "There is no {ext} file in the ZIP": "ZIP に {ext} のファイルが無い",
+    "the recognised text (.ocr.md) attached to the item": "文字認識した本文（.ocr.md）をアイテムに添付",
+    "the recognised text (.ocr.md) to the Zotero trash, unless changed since": "文字認識した本文（.ocr.md）を Zotero のごみ箱へ（その後に手が入っていなければ）",
+    # 手元の AI（視覚モデル）での文字認識（ai.py）
+    "PRIORWORK_AI_URL must be an http:// or https:// address (for example http://localhost:11434/v1 for Ollama)":
+        "PRIORWORK_AI_URL は http:// か https:// のアドレスにする（例: Ollama なら http://localhost:11434/v1）",
+    "PRIORWORK_AI_URL is set but PRIORWORK_AI_MODEL is not: set the vision model to use (for example qwen2.5vl:7b)":
+        "PRIORWORK_AI_URL はあるが PRIORWORK_AI_MODEL が無い: 使う視覚モデルを書く（例: qwen2.5vl:7b）",
+    "could not reach the AI at {url} ({reason}); is the server running?":
+        "{url} の AI につながらない（{reason}）。サーバーは動いているか",
+    "the AI at {url} answered {code}: {detail}": "{url} の AI が {code} を返した: {detail}",
+    "the AI at {url} did not answer in JSON": "{url} の AI の答えが JSON でない",
+    "the server at {url} does not list the model {model}": "{url} のサーバーの一覧にモデル {model} が無い",
+    "{model} at {url}": "{url} の {model}",
+    "the AI model {model}": "AI のモデル {model}",
+    "AI connection": "AI への接続",
+    # -- このマシンの設定（machine.py）と Refolio による文字認識（scan.py） --
+    "  settings                   show or change the API keys, Zotero, the local AI and the SSCI list":
+        "  settings                   API キー・Zotero・手元の AI・SSCI リストの設定を表示・変更",
+    "# Settings shared by Refolio, Priorwork and Octavo on this machine (KEY=value)":
+        "# このマシンで Refolio・Priorwork・Octavo が共有する設定（KEY=value）",
+    "Cannot be read (optional: `{install}` reads them with Refolio on this machine)":
+        "読めない（任意: `{install}` で、このマシンの Refolio が読む）",
+    "Moved to {path}: {names}":
+        "{path} に移した: {names}",
+    "Neither {path} nor .env exists. Set your API keys in the settings (VS Code: Priorwork's Settings; command line: `priorwork settings`); they are saved for the whole machine":
+        "{path} も .env も無い。API キーは設定で入れる（VS Code: Priorwork の設定、コマンドライン: `priorwork settings`）。このマシン全体の設定として保存される",
+    "Not moved, because {path} has another value (remove one of them on the settings page): {names}":
+        "{path} に別の値があるので移さなかった（設定ページでどちらかを消す）: {names}",
+    "Read with Refolio (NDLOCR-Lite if `refolio setup --ocr` was run, then the AI model {model} at {url})":
+        "Refolio で読む（`refolio setup --ocr` をしていれば NDLOCR-Lite、次に AI のモデル {model}（{url}））",
+    "Read with Refolio (NDLOCR-Lite, after `refolio setup --ocr`; `refolio doctor` tells whether it is installed)":
+        "Refolio で読む（`refolio setup --ocr` の後の NDLOCR-Lite。入っているかは `refolio doctor` で分かる）",
+    "Refolio could not read the PDF: {error}":
+        "Refolio が PDF を読めなかった: {error}",
+    "Refolio is not installed: {install}":
+        "Refolio が入っていない: {install}",
+    "Scanned PDFs":
+        "スキャンした PDF",
+    "Settings of this machine":
+        "このマシンの設定",
+    "The PDF is scanned page images; recognising the text with Refolio (OCR). This takes a few seconds a page":
+        "PDF はスキャンしたページの画像なので、Refolio で文字認識（OCR）する。1 ページに数秒かかる",
+    "These come from the workspace's .env and win over the machine's settings: {keys}":
+        "次はワークスペースの .env の値で、このマシンの設定より優先される: {keys}",
+    "This machine: {path}":
+        "このマシン: {path}",
+    "This workspace: {path}":
+        "このワークスペース: {path}",
+    "To read it, install Refolio, which recognises the text on the page images on this machine: `{install}`, then `refolio setup --ocr` (NDLOCR-Lite), or set a local AI (AI_URL and AI_MODEL in ~/.config/refolio/env). Or give a PDF with text with `--pdf <path>`":
+        "読むには、ページの画像の文字をこのマシンで認識する Refolio を入れる: `{install}` の後に `refolio setup --ocr`（NDLOCR-Lite）を実行するか、手元の AI を設定する（~/.config/refolio/env の AI_URL と AI_MODEL）。または、文字のある PDF を `--pdf <path>` で渡す",
+    "could not run Refolio ({reason})":
+        "Refolio を動かせなかった（{reason}）",
+    "exit code {code}":
+        "終了コード {code}",
+    "move the keys in the workspace's .env to this machine's settings (~/.config/refolio/env), shared by every workspace, Octavo and Refolio":
+        "ワークスペースの .env のキーを、このマシンの設定（~/.config/refolio/env。どのワークスペースも Octavo・Refolio も使う）に移す",
+    "nothing used from it":
+        "使っている値は無い",
+    "others can read it: chmod 600 {path}":
+        "ほかの人も読める: chmod 600 {path}",
+    "show or change the settings (API keys, Zotero, local AI) and the SSCI list":
+        "設定（API キー・Zotero・手元の AI）と SSCI リストを表示・変更する",
+    "the PDF's text layer":
+        "PDF の文字層",
+    "this machine":
+        "このマシン",
+    "{path} can be read by other users; it holds keys, so make it mode 600 (chmod 600 {path})":
+        "{path} はほかの人も読める。キーが入っているので、権限を 600 にする（chmod 600 {path}）",
+    "{path}: {keys}":
+        "{path}: {keys}",
+    "{stage}: {done} of {total}":
+        "{stage}: {done} / {total}",
 }

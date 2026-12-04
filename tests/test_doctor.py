@@ -12,9 +12,29 @@ def test_fresh_workspace_is_healthy_apart_from_missing_keys(tmp_path, monkeypatc
     scaffold.init(tmp_path)
     checks = by_name(run_checks(tmp_path))
     assert checks["構成"][0] == OK and checks["AGENTS.md・スキル"][0] == OK and checks["エンジンの版"][0] == OK
-    assert checks[".env"][0] == WARN and checks["Semantic Scholar"][0] == WARN
+    assert checks["このマシンの設定"][0] == WARN and checks["Semantic Scholar"][0] == WARN
+    assert "machine/env も .env も無い" in checks["このマシンの設定"][1]
     assert checks["Git"][0] == WARN and "リモート" in checks["Git"][1]
     assert not any(level == NG for level, _ in checks.values())
+
+
+def test_the_machine_settings_and_where_values_come_from(tmp_path, monkeypatch):
+    import os
+    from priorwork import machine
+    scaffold.init(tmp_path)
+    p = machine.path()
+    p.parent.mkdir(parents=True)
+    p.write_text("NCBI_API_KEY=k\n")
+    p.chmod(0o644)
+    monkeypatch.setattr(machine, "SOURCES", {"NCBI_API_KEY": "machine", "ZOTERO_USER_ID": "workspace",
+                                             "PATH": "env"})
+    checks = by_name(run_checks(tmp_path))
+    level, msg = checks["このマシンの設定"]
+    assert "NCBI_API_KEY" in msg and str(p) in msg
+    if os.name == "posix":
+        assert level == WARN and "chmod 600" in msg
+    assert "ZOTERO_USER_ID" in checks[".env"][1]
+    assert checks["スキャンした PDF"][0] == OK and "priorwork[ocr]" in checks["スキャンした PDF"][1]
 
 
 def test_missing_directories_and_version_drift_are_reported(tmp_path):

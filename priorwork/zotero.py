@@ -12,7 +12,9 @@ Zotero 連携。既定は読み取り専用で、設定で許可したときだ�
 書き込み（`priorwork zotero SURVEY --add`）は、ZOTERO_WRITE=1 で、キーに書き込みの権限があり、サーベイに
 コレクションを結び付けたときだけ行う。することは「採用論文をそのコレクションに入れる」だけ:
 ライブラリに同じ DOI（無ければタイトル）のアイテムがあれば、そのコレクションに足す。無ければ書誌から作る。
-ほかのアイテムの中身・ほかのコレクション・WebDAV には触らない。書いたものは状態ファイルに記録し、
+ほかのアイテムの中身・ほかのコレクションには触らない。もう一つ、画像だけの PDF を Priorwork が文字認識（OCR）したときは、
+その本文を `<PDF の名前>.ocr.md` という子の添付としてそのアイテムに足す（WebDAV か Zotero File Storage に置く）。
+次からは文字認識し直さずにこれを読み、ほかのマシンでも使える。書いたものは状態ファイルに記録し、
 `--undo` で Priorwork が書いたものだけを戻す（作ったアイテムはごみ箱へ。ユーザーが手を入れたものは残す）。
 
 設定（.env）:
@@ -21,6 +23,7 @@ Zotero 連携。既定は読み取り専用で、設定で許可したときだ�
   ZOTERO_WEBDAV_URL, ZOTERO_WEBDAV_USER, ZOTERO_WEBDAV_PASSWORD … WebDAV 同期のとき
 """
 
+import hashlib
 import io
 import json
 import os
@@ -43,6 +46,9 @@ API_BASE = "https://api.zotero.org"
 INDEX_PATH = CACHE_DIR / "zotero" / "index.json"
 MAX_RETRIES = 5
 MAX_PDF_BYTES = 100 * 1024 * 1024
+OCR_SUFFIX = ".ocr.md"   # Priorwork が文字認識した本文の添付の名前の終わり
+OCR_TAG = "priorwork:ocr"
+KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ"   # Zotero のアイテムのキーに使う文字
 WRITE_BATCH = 50   # Zotero の API が一度に受け付けるアイテムの数
 
 _DOI_IN_EXTRA = re.compile(r"^\s*DOI:\s*(10\.\S+)\s*$", re.IGNORECASE | re.MULTILINE)
@@ -91,8 +97,9 @@ class ZoteroClient:
 
     def _request(self, method: str, url: str, params: Optional[Dict[str, Any]] = None,
                  headers: Optional[Dict[str, str]] = None, auth=None, api: bool = True, stream: bool = False,
-                 body: Any = None) -> requests.Response:
-        if method != "GET" and not (api and self.write):
+                 body: Any = None, data: Any = None) -> requests.Response:
+        # 書くのは ZOTERO_WRITE のときだけ（WebDAV に書くのは、OCR の本文の添付を置くときだけ）
+        if method not in ("GET", "PROPFIND") and not self.write:
             raise ZoteroError(t("Writing to Zotero is not allowed (set ZOTERO_WRITE=1 in .env)"))
         h = {"User-Agent": "priorwork/0.1"}
         if api:
@@ -102,7 +109,7 @@ class ZoteroClient:
         for attempt in range(MAX_RETRIES + 1):
             try:
                 resp = requests.request(method, url, params=params, headers=h, auth=auth, timeout=60, stream=stream,
-                                        json=body)
+                                        json=body, **({"data": data} if data is not None else {}))
             except (requests.ConnectionError, requests.Timeout) as e:
                 if attempt >= MAX_RETRIES:
                     raise ZoteroError(f"[{service}] " + t("Cannot connect: {error}", error=e.__class__.__name__))
@@ -391,6 +398,11 @@ class ZoteroClient:
             return pdfs
         return [i for i in self.refresh_children(parent_key) if i["contentType"] == "application/pdf"]
 
+    def ocr_attachments(self, parent_key: str) -> List[Dict[str, Any]]:
+        """Priorwork が文字認識して足した本文（`*.ocr.md`）の添付。"""
+        return [i for i in self.index["items"].values()
+                if i["parentItem"] == parent_key and i["filename"].lower().endswith(OCR_SUFFIX)]
+
     def status(self, record: Dict[str, Any], collection: str = "") -> Dict[str, Any]:
         """Zotero にあるか。collection を渡すと、そのコレクションに入っているか（in_collection）も見る。"""
         items = self.find_items(record)
@@ -407,6 +419,13 @@ class ZoteroClient:
 
     def download_pdf(self, attachment: Dict[str, Any]) -> bytes:
         """添付 PDF を WebDAV（<key>.zip）または Zotero File Storage から取得する。"""
+        return self._download(attachment, ".pdf")
+
+    def download_text(self, attachment: Dict[str, Any]) -> str:
+        """文字の添付（OCR の本文の `.ocr.md`）を取得する。"""
+        return self._download(attachment, OCR_SUFFIX).decode("utf-8", errors="replace")
+
+    def _download(self, attachment: Dict[str, Any], ext: str) -> bytes:
         if attachment["linkMode"] == "linked_file":
             raise ZoteroError(t("A linked file ({name}) is not synced to the server, so it cannot be fetched", name=attachment["filename"]))
 
@@ -417,14 +436,14 @@ class ZoteroClient:
                 raise ZoteroError(t("{file} is not on the WebDAV server (Zotero may not have synced the file yet)", file=f"{attachment['key']}.zip"))
             if not resp.ok:
                 raise ZoteroError(t("Cannot fetch from WebDAV (HTTP {status}): {url}", status=resp.status_code, url=url))
-            return _pdf_from_zip(resp.content, attachment.get("filename", ""))
+            return _file_from_zip(resp.content, attachment.get("filename", ""), ext)
 
         resp = self._get(f"{self.prefix}/items/{attachment['key']}/file")
         if resp.status_code == 404:
             raise ZoteroError(t("The file is not in Zotero File Storage (if you sync with WebDAV, set ZOTERO_WEBDAV_URL)"))
         if not resp.ok:
             raise ZoteroError(t("Cannot fetch from Zotero File Storage (HTTP {status})", status=resp.status_code))
-        if len(resp.content) > MAX_PDF_BYTES or not resp.content.startswith(b"%PDF"):
+        if len(resp.content) > MAX_PDF_BYTES or (ext == ".pdf" and not resp.content.startswith(b"%PDF")):
             raise ZoteroError(t("The file fetched is not a PDF"))
         return resp.content
 
@@ -541,6 +560,93 @@ class ZoteroClient:
                 p.update(done=False, error=str(e))
         return plan
 
+    def attach_text(self, parent_key: str, filename: str, text: str, note: str = "") -> Dict[str, Any]:
+        """文字の本文（OCR の結果）を、そのアイテムの子の添付ファイルとして足す。{key, version} を返す。
+        WebDAV なら、添付のキーをこちらで決めてファイル（`<key>.zip` と `<key>.prop`）を先に置き、置けたときだけ
+        添付のアイテムを作る（共有が読み取り専用なら、Zotero には何も残らない）。Zotero File Storage なら、
+        添付を作ってからファイルを置き、置けなければその添付をごみ箱に入れる。"""
+        if not self.write:
+            raise ZoteroError(t("Writing to Zotero is not allowed (set ZOTERO_WRITE=1 in .env)"))
+        content = text.encode("utf-8")
+        md5 = hashlib.md5(content).hexdigest()
+        mtime = int(time.time() * 1000)
+        data = {"itemType": "attachment", "parentItem": parent_key, "linkMode": "imported_file", "title": filename,
+                "filename": filename, "contentType": "text/markdown", "charset": "utf-8", "note": note,
+                "tags": [{"tag": OCR_TAG}]}
+        if self.webdav_url:
+            key = "".join(secrets.choice(KEY_CHARS) for _ in range(8))
+            names = self._put_webdav(key, filename, content, md5, mtime)
+            made = self._create([{**data, "key": key, "md5": md5, "mtime": mtime}])[0]
+            if "key" not in made:
+                for name in names:     # 添付を作れなければ、置いたファイルを消す
+                    try:
+                        self._request("DELETE", f"{self.webdav_url}{name}", auth=self.webdav_auth, api=False)
+                    except ZoteroError:
+                        pass
+                raise ZoteroError(made["error"])
+            version = made["version"]
+        else:
+            made = self._create([data])[0]
+            if "key" not in made:
+                raise ZoteroError(made["error"])
+            key = made["key"]
+            try:
+                version = self._upload(key, filename, content, md5, mtime)
+            except ZoteroError:
+                cur = self.item(key)
+                if cur is not None:
+                    try:
+                        self._patch(key, cur["version"], {"deleted": 1})
+                    except ZoteroError:
+                        pass
+                raise
+        try:
+            self.refresh_children(parent_key)
+        except ZoteroError:
+            pass
+        return {"key": key, "version": version}
+
+    def _put_webdav(self, key: str, filename: str, content: bytes, md5: str, mtime: int) -> List[str]:
+        """Zotero と同じ形で WebDAV に置く: ファイルを入れた `<key>.zip` と、印の `<key>.prop`。"""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(filename, content)
+        prop = f'<properties version="1"><mtime>{mtime}</mtime><hash>{md5}</hash></properties>'.encode()
+        names = []
+        for name, data in ((f"{key}.zip", buf.getvalue()), (f"{key}.prop", prop)):
+            try:
+                resp = self._request("PUT", f"{self.webdav_url}{name}", auth=self.webdav_auth, api=False, data=data)
+            except ZoteroError:
+                resp = None
+            if resp is None or not resp.ok:
+                raise ZoteroError("[WebDAV] " + t("Cannot write {file} (HTTP {status}). To keep the recognised text "
+                                                  "in Zotero, the WebDAV share must be writable",
+                                                  file=name, status=getattr(resp, "status_code", "401/403")))
+            names.append(name)
+        return names
+
+    def _upload(self, key: str, filename: str, content: bytes, md5: str, mtime: int) -> int:
+        """Zotero File Storage に置く（認可を得て、置き場に送り、登録する）。"""
+        def fail(r):
+            return ZoteroError("[Zotero] " + t("Cannot upload the file (HTTP {status}): {detail}",
+                                               status=r.status_code, detail=r.text[:200]))
+        resp = self._request("POST", f"{self.prefix}/items/{key}/file", headers={"If-None-Match": "*"},
+                             data={"md5": md5, "filename": filename, "filesize": len(content), "mtime": mtime})
+        if not resp.ok:
+            raise fail(resp)
+        auth = resp.json()
+        if not auth.get("exists"):
+            up = self._request("POST", auth["url"], api=False, headers={"Content-Type": auth["contentType"]},
+                               data=auth["prefix"].encode() + content + auth["suffix"].encode())
+            if not up.ok:
+                raise fail(up)
+            done = self._request("POST", f"{self.prefix}/items/{key}/file", headers={"If-None-Match": "*"},
+                                 data={"upload": auth["uploadKey"]})
+            if not done.ok:
+                raise fail(done)
+        cur = self.item(key)
+        return cur["version"] if cur else 0
+
     def undo(self, written: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """add で書いたものを戻す。作ったアイテムは、その後に手が入っていなければ（版が同じで、PDF などの子が
         無ければ）ごみ箱に入れ、入っていれば残す（keep）。足したアイテムは、そのコレクションから外すだけ。"""
@@ -551,6 +657,12 @@ class ZoteroClient:
                 cur = self.item(w["key"])
                 if cur is None or cur["data"].get("deleted"):
                     r["undo"] = "gone"
+                elif w["action"] == "ocr":     # 足した OCR の本文の添付
+                    if cur["version"] == w.get("version"):
+                        self._patch(w["key"], cur["version"], {"deleted": 1})
+                        r["undo"] = "trash"
+                    else:
+                        r["undo"] = "keep"
                 elif w["action"] == "create":
                     children = any(i["parentItem"] == w["key"] for i in self.index["items"].values())
                     if cur["version"] == w.get("version") and not children:
@@ -569,19 +681,20 @@ class ZoteroClient:
         return out
 
 
-def _pdf_from_zip(data: bytes, filename: str) -> bytes:
+def _file_from_zip(data: bytes, filename: str, ext: str = ".pdf") -> bytes:
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise ZoteroError(t("The file on the WebDAV server is not a readable ZIP"))
-    members = [m for m in zf.infolist() if m.filename.lower().endswith(".pdf")]
+    members = [m for m in zf.infolist() if m.filename.lower().endswith(ext)]
     if not members:
-        raise ZoteroError(t("There is no PDF in the ZIP"))
+        raise ZoteroError(t("There is no PDF in the ZIP") if ext == ".pdf" else
+                          t("There is no {ext} file in the ZIP", ext=ext))
     member = next((m for m in members if m.filename == filename), members[0])
     if member.file_size > MAX_PDF_BYTES:
         raise ZoteroError(t("The PDF is too large ({mb} MB)", mb=member.file_size // 1024 // 1024))
     pdf = zf.read(member)
-    if not pdf.startswith(b"%PDF"):
+    if ext == ".pdf" and not pdf.startswith(b"%PDF"):
         raise ZoteroError(t("The file in the ZIP is not a PDF"))
     return pdf
 

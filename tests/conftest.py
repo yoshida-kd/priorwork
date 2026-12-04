@@ -1,6 +1,11 @@
+import os
+
 import pytest
 
-from priorwork import api, cli, fulltext, ssci, survey, workspace, zotero
+# このマシンの設定ファイル（~/.config/refolio/env）を読まない。priorwork の import（api が .env と一緒に読む）より前に
+os.environ["REFOLIO_CONFIG"] = os.path.join(os.path.dirname(__file__), "no-such-dir", "env")
+
+from priorwork import api, cli, fulltext, machine, ssci, survey, workspace, zotero
 from priorwork.api import from_openalex, from_s2
 
 
@@ -35,6 +40,11 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(api.LiteratureClient, "_europepmc", no_europepmc)
     for var in ("ZOTERO_API_KEY", "ZOTERO_USER_ID", "ZOTERO_WEBDAV_URL"):  # 本物の Zotero に接続しない
         monkeypatch.delenv(var, raising=False)
+    for var in ("PRIORWORK_AI_URL", "PRIORWORK_AI_MODEL", "PRIORWORK_AI_ALLOW"):  # 手元の AI のサーバーにも接続しない
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("REFOLIO_CONFIG", str(tmp_path / "machine" / "env"))   # テストごとのマシンの設定
+    monkeypatch.setattr(machine, "SOURCES", {})
+    monkeypatch.setattr("priorwork.scan.command", lambda: None)   # 手元の refolio を動かさない
     yield
 
 

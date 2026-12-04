@@ -210,8 +210,9 @@ export interface ZoteroReport {
 export interface ZoteroWrite {
     number: number;
     title: string;
-    /** create: 書誌から作る / collect: ライブラリにあるアイテムをコレクションに足す */
-    action: 'create' | 'collect';
+    /** create: 書誌から作る / collect: ライブラリにあるアイテムをコレクションに足す /
+     *  ocr: 文字認識した本文（`.ocr.md`）をアイテムに添付した（`fulltext` が書く。古い CLI には無い） */
+    action: 'create' | 'collect' | 'ocr';
     key: string;
     done?: boolean;
     error?: string;
@@ -332,6 +333,8 @@ export interface SettingItem {
     set: boolean;
     /** 秘密の値（API キー・パスワード）は空。設定済みかは set で見る */
     value: string;
+    /** 値の出どころ: このマシンの設定（~/.config/refolio/env）・ワークスペースの .env・無し（古い CLI には無い） */
+    source?: 'machine' | 'workspace' | '';
 }
 
 export interface SsciListInfo {
@@ -343,6 +346,9 @@ export interface SsciListInfo {
 export interface SettingsReport {
     env: string;
     exists: boolean;
+    /** このマシンの設定ファイル（Octavo・Refolio と共有。古い CLI には無い） */
+    machine?: string;
+    machine_exists?: boolean;
     items: SettingItem[];
     ssci: SsciListInfo;
     /** 医学のサーベイ用の SCIE リスト（次の版から。古い CLI には無い） */

@@ -113,8 +113,21 @@ def run_checks(root: Path, client: Optional[Any] = None) -> List[Check]:
     out.extend(git_checks(root))
 
     # 設定
-    if not (root / ".env").is_file():
-        out.append((WARN, ".env", t("There is no .env. Set your API keys in the settings (VS Code: Priorwork's Settings; command line: `priorwork settings`)")))
+    from . import machine
+    shared = machine.path()
+    from_shared = sorted(k for k, v in machine.SOURCES.items() if v == "machine")
+    if shared.is_file():
+        out.append((WARN if machine.loose(shared) else OK, t("Settings of this machine"),
+                    t("{path}: {keys}", path=shared, keys=", ".join(from_shared) or t("nothing used from it"))
+                    + (" | " + t("others can read it: chmod 600 {path}", path=shared) if machine.loose(shared) else "")))
+    elif not (root / ".env").is_file():
+        out.append((WARN, t("Settings of this machine"), t(
+            "Neither {path} nor .env exists. Set your API keys in the settings (VS Code: Priorwork's Settings; "
+            "command line: `priorwork settings`); they are saved for the whole machine", path=shared)))
+    in_ws = sorted(k for k, v in machine.SOURCES.items() if v == "workspace" and machine.file_key(k) in machine.KEYS)
+    if in_ws:
+        out.append((OK, ".env", t("These come from the workspace's .env and win over the machine's settings: {keys}",
+                                  keys=", ".join(in_ws))))
     if os.environ.get("SEMANTIC_SCHOLAR_API_KEY") or os.environ.get("S2_API_KEY"):
         out.append((OK, "Semantic Scholar", t("An API key is set")))
     else:
@@ -146,7 +159,7 @@ def run_checks(root: Path, client: Optional[Any] = None) -> List[Check]:
                                                    "(ZOTERO_WRITE=1)") if zotero.write else "")) if zotero
                else (OK, "Zotero", t("Not set (optional; with it, priorwork can see what is in Zotero and fetch full texts)")))
 
-    from . import fulltext
+    from . import fulltext, scan
     reader = t("PDF reader")
     try:
         engine = fulltext.pdf_engine()
@@ -154,7 +167,23 @@ def run_checks(root: Path, client: Optional[Any] = None) -> List[Check]:
         out.append((WARN, reader, str(e)))
     else:
         out.append((OK, reader, t("Docling (tables and headings are kept)") if engine == "docling" else
-                    t("pypdf (optional: `pip install \"priorwork[docling]\"` reads tables and headings with a local model)")))
+                    t("pypdf (optional: `pip install \"priorwork[docling]\"` reads tables and headings "
+                      "with a local model)")))
+    from . import ai
+    try:
+        ep, ai_error = ai.endpoint(), ""
+    except ai.AIError as e:
+        ep, ai_error = None, str(e)
+    scans = t("Scanned PDFs")
+    if not scan.command():
+        out.append((OK, scans, t("Cannot be read (optional: `{install}` reads them with Refolio on this machine)",
+                                 install=scan.INSTALL)))
+    else:
+        out.append((WARN if ai_error else OK, scans, ai_error or (
+            t("Read with Refolio (NDLOCR-Lite if `refolio setup --ocr` was run, then the AI model {model} at {url})",
+              model=ep.model, url=ep.url) if ep else
+            t("Read with Refolio (NDLOCR-Lite, after `refolio setup --ocr`; `refolio doctor` tells whether it is "
+              "installed)"))))
     if shutil.which("pandoc"):
         out.append((OK, "pandoc", t("Found (`priorwork export --format docx` works)")))
     else:
@@ -184,4 +213,11 @@ def _online_checks(client: Any, zotero: Optional[ZoteroClient]) -> List[Check]:
                 out.append((OK, t("Zotero writing"), t("The API key can write to the library")))
             except ZoteroError as e:
                 out.append((NG, t("Zotero writing"), str(e)))
+    from . import ai
+    try:
+        ep = ai.endpoint()
+        if ep is not None:
+            out.append((OK, t("AI connection"), ai.check(ep)))
+    except ai.AIError as e:   # 手元のサーバーが動いていないなど。Refolio は NDLOCR-Lite があればそれで読む
+        out.append((WARN, t("AI connection"), str(e)))
     return out

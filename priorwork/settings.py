@@ -1,8 +1,13 @@
-"""ワークスペースの設定（`priorwork settings`）: `.env` の API キーなどと、SSCI 収録リストの取り込み。
+"""設定（`priorwork settings`）: API キーなどと、SSCI 収録リストの取り込み。
 
-VS Code の拡張機能の設定ページがこれを通して読み書きする（拡張機能は `.env` を直接触らない）。
+API キー・Zotero・手元の AI は、このマシンの設定ファイル `~/.config/refolio/env`（Octavo・Refolio と共有。
+machine.py）に置く。ワークスペースの `.env` は、そのワークスペースだけで変えたいもの（と ZOTERO_WRITE）の置き場で、
+そこに値があればマシンの設定より勝つ。書き換えは、いま効いている側に書く（`.env` に値があれば `.env`、
+無ければマシンの設定）。`--move-to-machine` で `.env` の値をマシンの設定に移せる。
+
+VS Code の拡張機能の設定ページがこれを通して読み書きする（拡張機能はファイルを直接触らない）。
 キーの値は表示しない（「設定済みか」だけを返す）。書き換えはキーを引数に載せないよう、標準入力の JSON で受け取る。
-`.env` のコメントや、ここで扱わない行はそのまま残す。
+コメントや、ここで扱わない行はそのまま残す。
 """
 
 import os
@@ -11,7 +16,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import ssci
+from . import machine, ssci
 from .i18n import t
 from .workspace import ASSETS_DIR, data_dir
 
@@ -28,8 +33,12 @@ ITEMS = [
     ("ZOTERO_WEBDAV_URL", False),
     ("ZOTERO_WEBDAV_USER", False),
     ("ZOTERO_WEBDAV_PASSWORD", True),
+    ("PRIORWORK_AI_URL", False),
+    ("PRIORWORK_AI_MODEL", False),
 ]
 SECRETS = {k for k, secret in ITEMS if secret}
+# マシンの設定に置くもの（ZOTERO_WRITE はサーベイごとに決めるので、ワークスペースの .env だけ）
+MACHINE = {k for k, _ in ITEMS if machine.file_key(k) in machine.KEYS}
 SSCI_FILE = "ssci_journals.csv"   # 取り込んだリストの置き場所（ssci.DEFAULT_SSCI_LIST と同じ名前）
 SCIE_FILE = "scie_journals.csv"   # 同じく ssci.DEFAULT_SCIE_LIST
 
@@ -74,28 +83,32 @@ def read_env(root: Path) -> Dict[str, str]:
 
 
 def status(root: Path) -> Dict[str, Any]:
-    env = read_env(root)
-    items = [{"key": k, "secret": secret, "set": bool(env.get(k)), "value": "" if secret else env.get(k, "")}
-             for k, secret in ITEMS]
+    env, shared = read_env(root), machine.load(warn=False)
+    items = []
+    for k, secret in ITEMS:
+        ws = env.get(k, "")
+        mv = shared.get(machine.file_key(k), "") if k in MACHINE else ""
+        value, source = (ws, "workspace") if ws else ((mv, "machine") if mv else ("", ""))
+        items.append({"key": k, "secret": secret, "set": bool(value), "value": "" if secret else value,
+                      "source": source})
     lst = ssci.get_ssci_list()
     scie = ssci.get_scie_list()
     return {"env": str(env_path(root)), "exists": env_path(root).is_file(), "items": items,
+            "machine": str(machine.path()), "machine_exists": machine.path().is_file(),
             "ssci": {"file": lst.path.name if lst.loaded and lst.path else None, "journals": len(lst.titles)},
             "scie": {"file": scie.path.name if scie.loaded and scie.path else None, "journals": len(scie.titles)}}
 
 
 def update(root: Path, values: Dict[str, Optional[str]]) -> List[str]:
-    """値を書き換える。None はそのまま、空文字は消す。変えた変数名を返す。"""
+    """値を書き換える。None はそのまま、空文字は消す。変えた変数名を返す。
+    ワークスペースの .env に値があるもの（と ZOTERO_WRITE）は .env に、ほかはマシンの設定に書く。消すときは両方から。"""
     known = {k for k, _ in ITEMS}
     unknown = sorted(set(values) - known)
     if unknown:
         raise SettingsError(t("Unknown settings: {names}", names=", ".join(unknown)))
-    path = env_path(root)
-    if not path.exists():
-        example = ASSETS_DIR / "env.example"
-        path.write_text(example.read_text(encoding="utf-8") if example.exists() else "", encoding="utf-8")
-    lines = path.read_text(encoding="utf-8").splitlines()
-    current = read_env(root)
+    env, shared = read_env(root), machine.load(warn=False)
+    to_ws: Dict[str, str] = {}
+    to_machine: Dict[str, str] = {}
     changed = []
     for key, value in values.items():
         if value is None:
@@ -103,8 +116,56 @@ def update(root: Path, values: Dict[str, Optional[str]]) -> List[str]:
         value = value.strip()
         if "\n" in value or "\r" in value:
             raise SettingsError(t("A value must be on one line: {key}", key=key))
-        if current.get(key, "") == value:
+        fk = machine.file_key(key)
+        if key not in MACHINE or env.get(key):
+            if env.get(key, "") != value:
+                to_ws[key] = value
+            if not value and shared.get(fk):
+                to_machine[fk] = ""
+        elif shared.get(fk, "") != value:
+            to_machine[fk] = value
+        else:
             continue
+        if key in to_ws or fk in to_machine:
+            changed.append(key)
+    if to_ws:
+        _write_workspace(root, to_ws)
+    if to_machine:
+        try:
+            machine.write(to_machine)
+        except ValueError as e:
+            raise SettingsError(t("A value must be on one line: {key}", key=e)) from e
+    return changed
+
+
+def move_to_machine(root: Path) -> Dict[str, List[str]]:
+    """ワークスペースの .env の値（ZOTERO_WRITE を除く）を、マシンの設定に移す。マシンの設定に別の値があるものは
+    移さない（conflicts）。{"moved": [...], "conflicts": [...]}。"""
+    env, shared = read_env(root), machine.load(warn=False)
+    moved, conflicts, to_machine = [], [], {}
+    for key, _ in ITEMS:
+        value, fk = env.get(key, ""), machine.file_key(key)
+        if key not in MACHINE or not value:
+            continue
+        if shared.get(fk) and shared[fk] != value:
+            conflicts.append(key)
+            continue
+        to_machine[fk] = value
+        moved.append(key)
+    if moved:
+        machine.write(to_machine)
+        _write_workspace(root, {k: "" for k in moved})
+    return {"moved": moved, "conflicts": conflicts}
+
+
+def _write_workspace(root: Path, values: Dict[str, str]) -> None:
+    """ワークスペースの .env の該当の行だけを書き換える（無ければ env.example から作る）。"""
+    path = env_path(root)
+    if not path.exists():
+        example = ASSETS_DIR / "env.example"
+        path.write_text(example.read_text(encoding="utf-8") if example.exists() else "", encoding="utf-8")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for key, value in values.items():
         new = f"{key}={_quote(value)}"
         matches = [(i, m) for i, m in ((i, _LINE.match(ln)) for i, ln in enumerate(lines)) if m and m.group(2) == key]
         active = [i for i, m in matches if not m.group(1)]
@@ -117,12 +178,9 @@ def update(root: Path, values: Dict[str, Optional[str]]) -> List[str]:
             lines[commented[0]] = new
         else:
             lines.append(new)
-        changed.append(key)
-    if changed:
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        if os.name == "posix":
-            path.chmod(0o600)
-    return changed
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if os.name == "posix":
+        path.chmod(0o600)
 
 
 def import_ssci(root: Path, src: Path) -> Dict[str, Any]:

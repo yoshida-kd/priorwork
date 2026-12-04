@@ -32,8 +32,8 @@ survey**; this page is what each command does.
 - Cards hold only what the abstract or the full text says, with the evidence level updated.
 - Name papers as "Author (year)" when talking to the user, not by number.
 - Run `./priorwork check` before calling anything finished.
-- Write to Zotero only through `./priorwork zotero --add`, and only when it is allowed
-  (`ZOTERO_WRITE=1`).
+- Write to Zotero only through `./priorwork zotero --add` (and the OCR text that `fulltext` attaches),
+  and only when it is allowed (`ZOTERO_WRITE=1`).
 - In Git, work on a branch named after the survey, commit and push, open a pull request; never merge.
 - Never open or edit Priorwork's own files (inside `.venv`), `AGENTS.md` or the skills; instructions
   for one workspace go in `AGENTS.local.md`.
@@ -49,7 +49,7 @@ my-surveys/
 ├── .agent/skills/           # the skills for each step (also seen through .claude/skills)
 ├── priorwork                # ./priorwork (what the agent runs)
 ├── requirements.txt         # the engine's version (priorwork==X.Y.Z)
-├── .env                     # the settings (not in Git)
+├── .env                     # this workspace's own settings, over ~/.config/refolio/env (not in Git)
 └── .priorwork/
     ├── config.json          # the workspace's language
     ├── surveys/             # the state of each survey (in Git)
@@ -328,6 +328,24 @@ pages). Only the extracted text is kept, in `.priorwork/cache/fulltext/`. A fail
   page headers and footers go. It takes about 2–3 seconds a page on a CPU, and no API key. Page breaks
   are kept as `=== page N ===`, as with pypdf. `PRIORWORK_PDF_ENGINE=pypdf|docling` fixes the choice
   (default `auto`); if Docling fails on a PDF, pypdf reads it. `doctor` shows which one is used.
+- **Scanned PDFs (page images only) are read by OCR, with Refolio.** Refolio is the family's PDF
+  tool (`pip install "priorwork[ocr]"` installs it as `refolio>=0.1.6`). `fulltext` runs
+  `refolio text --json`, which reads each page from its text layer, else with NDLOCR-Lite (local OCR,
+  strong on Japanese and old prints; installed with `refolio setup --ocr`, about 0.5 GB), else with a
+  local vision model. Without Refolio, `fulltext` says how to install it. The info says
+  `"ocr": "refolio"` and the output warns that letters and numbers can be misread: check numbers
+  against the PDF page. With `ZOTERO_WRITE=1` and the paper in Zotero, the text is attached to the
+  item as `<PDF name>.ocr.md` (tag `priorwork:ocr`; its note names what read it), logged with the
+  survey's Zotero writes (`zotero --undo` trashes it). Next time, on any machine, `fulltext` reads
+  that attachment (`"ocr": "zotero"`) instead of recognising the pages again. With WebDAV, the share
+  must be writable for this; if it is not, nothing is added and the text stays in the local cache.
+- **The local vision model.** `AI_URL` (an OpenAI-compatible server such as Ollama, LM Studio,
+  llama.cpp's server or vLLM, e.g. `http://localhost:11434/v1`) and `AI_MODEL` (a vision model) in
+  this machine's settings (below), the same ones Octavo and Refolio use. Priorwork passes them to
+  Refolio (`--ai-url`, `--ai-model`, and `--ai-allow` from `AI_ALLOW`: hosts besides localhost that
+  count as this machine's); Refolio sends a page only to such a local host. No API key is sent or
+  read. `AI_TIMEOUT` is the seconds to wait for one page (default 600). `doctor` says how scanned
+  PDFs are read, and with the online checks asks the server for its models (`GET <url>/models`).
 
 ---
 
@@ -432,11 +450,13 @@ checked in the full text, and the length leaves out citations in parentheses unl
 ./priorwork zotero SURVEY --undo
 ```
 
-- Settings in `.env`: `ZOTERO_API_KEY`, `ZOTERO_USER_ID`, `ZOTERO_DATA_DIR` (a local Zotero),
-  `ZOTERO_WEBDAV_URL` / `_USER` / `_PASSWORD` (file sync through WebDAV), `ZOTERO_WRITE`.
+- Settings ([10.1](#101-this-machines-settings-and-the-workspaces)): `ZOTERO_API_KEY`, `ZOTERO_USER_ID`,
+  `ZOTERO_DATA_DIR` (a local Zotero), `ZOTERO_WEBDAV_URL` / `_USER` / `_PASSWORD` (file sync through
+  WebDAV), shared with Octavo; `ZOTERO_WRITE` in the workspace's `.env`.
 - Reading only by default. `--add` needs `ZOTERO_WRITE=1` and a key with write access: an item
   already in the library (same DOI or title) is added to the collection, otherwise a new item is
-  made; it never changes or deletes items, never touches other collections, never makes one.
+  made; it never changes or deletes items, never touches other collections, never makes one. The only
+  other write is the OCR text of a scanned PDF, attached by `fulltext` (section 5).
   `--undo` takes back only what Priorwork wrote. In the standard mode show the list at the stop
   before the cards and add once the user agrees; in auto add without stopping; in manual ask.
 - Once linked, "in Zotero" means in that collection (and those under it); full texts come from
@@ -493,6 +513,7 @@ checked in the full text, and the length leaves out citations in parentheses unl
 ```bash
 ./priorwork settings                         # the settings (key values are never shown)
 ./priorwork settings --stdin                 # set them from KEY=VALUE lines on stdin
+./priorwork settings --move-to-machine       # move the keys in .env to this machine's settings
 ./priorwork settings --import-ssci SSCI.csv  # the SSCI list from Clarivate's Master Journal List
 ./priorwork doctor --online
 ./priorwork sync                             # AGENTS.md and the skills to the engine's version (--diff, --force)
@@ -505,12 +526,30 @@ checked in the full text, and the length leaves out citations in parentheses unl
 | `OPENALEX_API_KEY`, `OPENALEX_MAILTO` | optional |
 | `NCBI_API_KEY` | optional; PubMed allows 10 requests a second with it, 3 without |
 | `ZOTERO_*` | [8](#8-zotero) |
+| `AI_URL`, `AI_MODEL`, `AI_TIMEOUT`, `AI_ALLOW` | the local vision model for scanned PDFs ([5.2](#52-full-texts)) |
 
 The SSCI status: ✅ checked against the list, 🟡 guessed from a built-in list of about 100 journals
 (verify), 🔍 unknown, ⚪ not in the list; 📕 books, ❌ working papers and preprints, ❓ unknown venues
 are left out of searches by default.
 
-### 10.1 Retries, cache and language
+### 10.1 This machine's settings, and the workspace's
+
+- **This machine's settings file**, `~/.config/refolio/env` (on every OS; on Linux
+  `$XDG_CONFIG_HOME/refolio/env` when that is set; `REFOLIO_CONFIG` points elsewhere), is shared by
+  Priorwork, Octavo and Refolio: API keys, Zotero, the local AI and the journal lists' paths, set once
+  for every workspace. It is a `.env`-style file (`KEY=value`; `#` starts a comment only at the start
+  of a line). Keep it private (mode 600): Priorwork warns if others can read it, and makes it so
+  when it creates it. It never holds an AI key that Priorwork reads.
+- **The workspace's `.env`** wins over it, for what one workspace needs differently, and holds
+  `ZOTERO_WRITE` (a per-survey decision). The process environment wins over both. The local AI's
+  names there are `PRIORWORK_AI_URL`, `PRIORWORK_AI_MODEL`, `PRIORWORK_AI_TIMEOUT` and
+  `PRIORWORK_AI_ALLOW`; a bare `AI_URL` in the environment is not read.
+- `settings` (and the settings page) writes a key where its value is in effect: in `.env` if `.env`
+  has a value for it, else in this machine's file. `settings --move-to-machine` moves `.env`'s keys
+  to this machine's file (a key whose value differs there is left, and named). `doctor` shows the
+  file, the keys used from it, and those that `.env` overrides.
+
+### 10.2 Retries, cache and language
 
 - Retries: HTTP 429, 5xx and network errors wait 5, 10, 20, 40 and 60 s, up to 5 times (`PRIORWORK_MAX_RETRIES`).
 - Cache: API responses stay in `~/.cache/priorwork/` for 7 days (`PRIORWORK_CACHE_TTL_DAYS`; `PRIORWORK_NO_CACHE=1` or `--no-cache` turns it off).

@@ -112,8 +112,11 @@ Open the gear in the sidebar (**Settings**).
      `./priorwork` once to the terminal commands allowed to run without review in its settings (the
      allow list; the menu names differ between versions). Other commands are still checked.
 
-The settings are saved in the workspace's `.env`, which is kept out of Git. The page never shows the
-values of the keys.
+The keys are saved for the whole computer, in `~/.config/refolio/env` (readable only by you), so
+every workspace uses them, and Octavo and Refolio read the same file: enter them once. A workspace's
+own `.env` (kept out of Git) is only for what that one workspace needs differently. The page never
+shows the values of the keys, and marks the ones that come from the workspace's `.env`; **Move to
+This Computer's Settings** moves them to the shared file.
 
 ### 2.3 Put it on GitHub
 
@@ -129,7 +132,8 @@ The agent makes a branch named after the survey (e.g. `20261015_statutory_text_a
 
 1. Clone the repository in VS Code and open it.
 2. Run **Set Up the Python Environment (.venv)** from the sidebar's menu (…).
-3. Enter your keys in the **Settings** again (`.env` is not in Git), and import the SSCI list again.
+3. If you have not used Priorwork, Octavo or Refolio on that machine yet, enter your keys in the
+   **Settings** (they are not in Git), and import the SSCI list again.
 
 ---
 
@@ -294,6 +298,8 @@ to the survey (below), Priorwork puts the included papers into that collection i
   The agent does the same: in the standard mode it shows you the list at the stop before the cards and
   adds it when you agree; in full auto it adds without stopping; in manual it asks each time.
 - No PDFs come with the items: select them in Zotero, right-click → **Find Full Text**.
+- When it reads a scanned PDF by OCR ([5.3](#53-full-texts)), it attaches the recognised text to
+  that paper's item as `<PDF name>.ocr.md`. Undo removes these too.
 - **Undo What Priorwork Added…** (or asking the agent to undo it)
   takes back only what Priorwork wrote. Items it made go to the Zotero trash, except those you changed
   or attached a file to since; items that were already in your library only leave the collection.
@@ -502,6 +508,18 @@ API key) reads the PDF keeping its tables and headings. In the workspace's termi
 (1–2 GB) and takes 2–3 seconds a page. It is used from the next full text on; **Diagnose the Setup** shows which
 reader is used.
 
+**Scanned PDFs** (page images only, as with many older papers) are read with **Refolio**, the
+family's PDF tool, which recognises the text of the pages on this machine (OCR). Install it in the
+workspace's terminal: `.venv/bin/pip install "priorwork[ocr]"`, then `.venv/bin/refolio setup --ocr`
+(NDLOCR-Lite, about 0.5 GB; strong on Japanese and old prints). If you run a local AI server for
+Octavo (Ollama, LM Studio and the like), Refolio can use it too: in **Settings**, under **Local AI
+for scanned PDFs**, give the server's address (for Ollama, `http://localhost:11434/v1`) and a vision
+model; it reads the pages NDLOCR-Lite cannot, taking tens of seconds a page. No API key is used, and
+pages go only to a server on this machine. OCR can misread letters and numbers, so the agent is told
+to check numbers against the PDF. If you let Priorwork write to Zotero ([7.2](#72-zotero)), the
+recognised text is attached to the paper in Zotero as `<PDF name>.ocr.md`, and from then on it is
+read from there, on any machine, without OCR again.
+
 ### 5.4 When a paper is no longer included
 
 Its card is kept, with what was written, in the state file, and comes back if the paper is included
@@ -551,7 +569,9 @@ excluded with a comment in the report:
 
 With Zotero set up, Priorwork shows which included papers are in Zotero, links a collection to a
 survey ([3.7](#37-collect-the-papers-in-zotero)) and gets full texts from the PDFs attached there. By
-default it only reads: it never writes to Zotero or WebDAV.
+default it only reads: it never writes to Zotero or WebDAV. If you allow writing, it adds the included
+papers to the survey's collection and attaches the text it recognised from scanned PDFs (on WebDAV,
+that needs a share it can write to; with a read-only share it skips this).
 
 1. Create an API key at <https://www.zotero.org/settings/keys> with **only "Allow library access"**
    (no notes, no write access). "Your user ID for use in API calls" on the same page is the user ID.
@@ -624,7 +644,7 @@ match the engine's version; do not edit them.
 - It runs the checks before calling anything finished.
 - It never opens the files of Priorwork itself (inside `.venv`).
 - It writes to Zotero only when you allow it (it adds the included
-  papers to the survey's collection). In Git, it commits and pushes on a branch named after the survey and opens
+  papers to the survey's collection, and attaches the text it recognised from scanned PDFs). In Git, it commits and pushes on a branch named after the survey and opens
   a pull request; you merge.
 
 ---
@@ -640,7 +660,7 @@ my-surveys/
 ├── .agent/skills/           # the skills for each step (also seen through .claude/skills)
 ├── priorwork                # ./priorwork (what the agent runs)
 ├── requirements.txt         # the engine's version (priorwork==X.Y.Z)
-├── .env                     # the settings (not in Git)
+├── .env                     # this workspace's own settings, if any (not in Git)
 └── .priorwork/
     ├── config.json          # the workspace's language
     ├── surveys/             # the state of each survey (in Git)

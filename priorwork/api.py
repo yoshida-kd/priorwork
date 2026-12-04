@@ -27,15 +27,23 @@ from urllib.parse import quote, urlencode
 
 import requests
 
-from . import ssci
+from . import machine, ssci
 from .i18n import t
 from .ssci import classify_paper
 from .workspace import ROOT
 
 
 def _load_dotenv():
-    """Load <workspace>/.env regardless of the current working directory."""
-    path = ROOT / ".env"
+    """Load <workspace>/.env regardless of the current working directory, then this machine's shared settings
+    file (~/.config/refolio/env) for what is still unset. machine.SOURCES records where each value came from."""
+    before = {k for k, v in os.environ.items() if v}
+    _load_workspace_env(ROOT / ".env")
+    machine.SOURCES.update({k: "env" for k in before})
+    machine.SOURCES.update({k: "workspace" for k, v in os.environ.items() if v and k not in before})
+    machine.SOURCES.update(machine.fill_environ(before))
+
+
+def _load_workspace_env(path: Path):
     if not path.exists():
         return
     try:

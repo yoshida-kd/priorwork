@@ -135,7 +135,7 @@
 
 ## Zotero
 
-Zotero に書き込むのは、ユーザーが設定で許したとき（`.env` の `ZOTERO_WRITE=1`）に `./priorwork zotero <survey> --add` を使うときだけ。それ以外は、Zotero への追加はユーザーが手作業で行う。Zotero の API を直接呼んだり、Zotero のデータのファイルを書き換えたりしない。書き込みを許す設定（`.env`）は、ユーザーが自分で変える。
+Zotero に書き込むのは、ユーザーが設定で許したとき（`.env` の `ZOTERO_WRITE=1`）に `./priorwork zotero <survey> --add` を使うときだけ（許されていれば、`./priorwork fulltext` もスキャンした PDF から文字認識した本文をその論文に添付する。これも `--undo` で戻る）。それ以外は、Zotero への追加はユーザーが手作業で行う。Zotero の API を直接呼んだり、Zotero のデータのファイルを書き換えたりしない。書き込みを許す設定（`.env`）は、ユーザーが自分で変える。
 
 - **採用論文は、例外なくすべて Zotero に入れる前提**で扱う。Zotero はユーザーが論文を書くときの参考文献の管理の基盤なので、本文をオープンアクセスなどで自分で取得できた論文も、Zotero に入れる一覧から外さない。
 - Zotero に入れる一覧は、**必ず `./priorwork` の出力をそのまま使う**（`./priorwork zotero <survey> --dois`、または `--add --dry-run`）。自分で選び直したり、絞ったりしない。報告では未登録の本数を伝える（`./priorwork check` も WARN で出す）。

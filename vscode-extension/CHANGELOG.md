@@ -3,6 +3,31 @@
 Priorwork's command-line tool (`priorwork` on PyPI) and this extension are
 released together, under one version number.
 
+## 0.2.3
+
+- **A new icon, in green.** The icon is redrawn in the style of Octavo's and Refolio's
+  (a white line drawing on a coloured square), on green #16832e: arrows going back and forth between an earlier paper and the current one; the web page uses the same green.
+- **One settings file for the whole computer, shared with Octavo and Refolio.** API keys, Zotero,
+  the local AI and the journal lists' paths now live in `~/.config/refolio/env` (on every OS; mode
+  600, and Priorwork warns if others can read it), so they are set once for every workspace, and
+  Octavo and Refolio read the same file. The settings page and `priorwork settings` write there.
+  A workspace's `.env` still works and wins over it (and keeps `ZOTERO_WRITE`); the page marks the
+  keys that come from it, and **Move to This Computer's Settings** (`settings --move-to-machine`)
+  moves them to the shared file. `doctor` shows the file and where the values come from.
+- **Scanned PDFs are read by OCR, with Refolio.** A PDF with only page images (many older papers),
+  which `fulltext` refused before, is now read by Refolio, the family's PDF tool
+  (`pip install "priorwork[ocr]"`, then `refolio setup --ocr`): page by page from the text layer,
+  else with NDLOCR-Lite (local OCR, strong on Japanese and old prints), else with a local vision
+  model (`AI_URL` and `AI_MODEL`: an OpenAI-compatible server such as Ollama, the same one Octavo
+  uses). Pages go only to a server on this machine, and no API key is used. Without Refolio, the
+  error says how to install it. The output and the agent's instructions warn that OCR can misread
+  numbers. `doctor` says how scanned PDFs are read and checks the AI server.
+- **The OCR text is kept in Zotero.** With `ZOTERO_WRITE=1` and the paper in Zotero, the recognised
+  text is attached to the item as `<PDF name>.ocr.md` (tag `priorwork:ocr`; its note names what read
+  it), logged with the survey's Zotero writes so that `zotero --undo` trashes it. From then on, on
+  any machine, `fulltext` reads it instead of recognising the pages again. On WebDAV the file goes up
+  first and the item is made only once it is there, so a read-only share leaves nothing behind.
+
 ## 0.2.2
 
 - **Each new survey in its own folder.** `new` now makes the survey in `worktrees/<slug>/` on a

@@ -28,7 +28,7 @@
 - カードには要旨か本文に書かれていることだけを書き、確認レベルを更新する。
 - 利用者に論文を示すときは「著者 (年)」で、番号では示さない。
 - 終わったと言う前に `./priorwork check` を実行する。
-- Zotero への書き込みは `./priorwork zotero --add` だけで、許されているとき（`ZOTERO_WRITE=1`）だけだ。
+- Zotero への書き込みは `./priorwork zotero --add`（と `fulltext` が添付する文字認識の本文）だけで、許されているとき（`ZOTERO_WRITE=1`）だけだ。
 - Git では、サーベイ名のブランチで作業し、コミット・push して PR を作る。マージはしない。
 - Priorwork 自体のファイル（`.venv` の中）、`AGENTS.md`、スキルは開かず、直さない。そのワークスペースだけの指示は `AGENTS.local.md` にある。
 
@@ -43,7 +43,7 @@ my-surveys/
 ├── .agent/skills/           # 工程ごとのスキル（.claude/skills からも見える）
 ├── priorwork                # ./priorwork（エージェントが実行するもの）
 ├── requirements.txt         # エンジンの版（priorwork==X.Y.Z）
-├── .env                     # 設定（Git に載せない）
+├── .env                     # このワークスペースだけの設定。~/.config/refolio/env より優先（Git に載せない）
 └── .priorwork/
     ├── config.json          # ワークスペースの言語
     ├── surveys/             # サーベイごとの状態（Git に載せる）
@@ -266,6 +266,8 @@ my-surveys/
 - **ファイル全体でなく、部分ごとに読む**（論文 1 本でおよそ 2 万トークン）。参照文献の節は別に分ける（`<ファイル>.refs.txt`）。その後ろの付録は残す。`--outline`・`--pages`・`--grep` は保存した本文を読み、取り直さない。これより前に保存した本文も、こうして読むときに分ける。
 - **ほかのサーベイの本文を使う。** ワークスペースのほかのサーベイに同じ論文の本文（欠けておらず WP 版でないもの）があれば、`fulltext` はそれを使う。`--refresh` で取り直す。
 - **PDF の読み取り。** Docling を入れると（`pip install "priorwork[docling]"`。PyTorch ごと入るので 1〜2 GB）、手元のレイアウトのモデルが PDF を Markdown にする: 表は表のまま、見出しに印が付き、ページのヘッダー・フッターは除かれる。CPU で 1 ページ 2〜3 秒ほどかかり、API キーは要らない。ページの区切りは pypdf と同じく `=== page N ===`。`PRIORWORK_PDF_ENGINE=pypdf|docling` で固定できる（既定は `auto`）。Docling で読めない PDF は pypdf で読む。どちらを使うかは `doctor` に出る。
+- **スキャンした PDF（ページの画像だけ）は、Refolio で文字認識（OCR）して読む。** Refolio はファミリーの PDF の道具（`pip install "priorwork[ocr]"` で `refolio>=0.1.6` が入る）。`fulltext` は `refolio text --json` を動かし、ページごとに、文字層があればそれを、無ければ NDLOCR-Lite（手元の文字認識。日本語や古い印刷物に強い。`refolio setup --ocr` で入れる。約 0.5 GB）で、それも無ければ手元の視覚モデルで読む。Refolio が無ければ、入れ方を示す。情報には `"ocr": "refolio"` と出て、出力は文字や数字の読み違いがありうると知らせる。数字は PDF のページで確かめる。`ZOTERO_WRITE=1` で論文が Zotero にあれば、その本文を `<PDF の名前>.ocr.md` としてアイテムに添付し（タグ `priorwork:ocr`。メモには何で読んだかを書く）、サーベイの Zotero への書き込みとして記録する（`zotero --undo` でごみ箱へ）。次からは、どのマシンでも、`fulltext` がその添付を読み（`"ocr": "zotero"`）、文字認識し直さない。WebDAV のときは共有が書き込めることが要る。書き込めなければ何も足さず、本文は手元のキャッシュにだけ残る。
+- **手元の視覚モデル。** このマシンの設定（下）の `AI_URL`（OpenAI 互換のサーバー。Ollama・LM Studio・llama.cpp の server・vLLM など。例: `http://localhost:11434/v1`）と `AI_MODEL`（視覚モデル）。Octavo・Refolio と同じもの。Priorwork はこれを Refolio に渡す（`--ai-url`・`--ai-model`、`AI_ALLOW` からは `--ai-allow`。localhost のほかに手元とみなすホスト）。Refolio はそうした手元のホストにしかページを送らない。API キーは送らず、読まない。`AI_TIMEOUT` は 1 ページを待つ秒数（既定 600）。`doctor` はスキャンした PDF を何で読むかを示し、接続の確認ではサーバーにモデルの一覧を問い合わせる（`GET <url>/models`）。
 
 ---
 
@@ -361,8 +363,8 @@ my-surveys/
 ./priorwork zotero SURVEY --undo
 ```
 
-- `.env` の設定: `ZOTERO_API_KEY`、`ZOTERO_USER_ID`、`ZOTERO_DATA_DIR`（ローカルの Zotero）、`ZOTERO_WEBDAV_URL` / `_USER` / `_PASSWORD`（WebDAV のファイル同期）、`ZOTERO_WRITE`。
-- 既定では読むだけだ。`--add` には `ZOTERO_WRITE=1` と書き込める鍵が要る。ライブラリにある項目（同じ DOI か題）はコレクションに加え、無ければ新しく作る。項目を変えたり消したりせず、ほかのコレクションに触れず、コレクションも作らない。`--undo` は Priorwork が書いたものだけを戻す。標準の進め方ではカードの前の停止で一覧を示し、利用者が同意してから入れる。全自動では止まらずに入れ、手動では毎回尋ねる。
+- 設定（[10.1](#101-このマシンの設定とワークスペースの設定)）: `ZOTERO_API_KEY`、`ZOTERO_USER_ID`、`ZOTERO_DATA_DIR`（ローカルの Zotero）、`ZOTERO_WEBDAV_URL` / `_USER` / `_PASSWORD`（WebDAV のファイル同期）は Octavo と共有。`ZOTERO_WRITE` はワークスペースの `.env` に。
+- 既定では読むだけだ。`--add` には `ZOTERO_WRITE=1` と書き込める鍵が要る。ライブラリにある項目（同じ DOI か題）はコレクションに加え、無ければ新しく作る。項目を変えたり消したりせず、ほかのコレクションに触れず、コレクションも作らない。ほかに書くのは、スキャンした PDF の文字認識の本文を `fulltext` が添付することだけ（5 節）。`--undo` は Priorwork が書いたものだけを戻す。標準の進め方ではカードの前の停止で一覧を示し、利用者が同意してから入れる。全自動では止まらずに入れ、手動では毎回尋ねる。
 - 結び付けると、「Zotero にある」はそのコレクション（とその下）にあることで、本文もまずその PDF から取る。
 - ライブラリは zotero.org から読み、`.priorwork/cache/zotero/` に置く（変わった分だけ読む。`--refresh` で全部）。そこで PDF の無い論文は、`fulltext` がその論文の添付だけを Zotero に聞き直す。同じ論文がライブラリに2件あれば PDF のある方を使い、両方のキーをお知らせに出す。Zotero の「重複アイテム」で統合するようユーザーに頼む。
 
@@ -401,6 +403,7 @@ my-surveys/
 ```bash
 ./priorwork settings                         # 設定（キーの値は出さない）
 ./priorwork settings --stdin                 # 標準入力の KEY=VALUE の行で設定する
+./priorwork settings --move-to-machine       # .env のキーを、このマシンの設定に移す
 ./priorwork settings --import-ssci SSCI.csv  # Clarivate の Master Journal List の SSCI リスト
 ./priorwork doctor --online
 ./priorwork sync                             # AGENTS.md とスキルをエンジンの版に（--diff、--force）
@@ -413,10 +416,17 @@ my-surveys/
 | `OPENALEX_API_KEY`、`OPENALEX_MAILTO` | 任意 |
 | `NCBI_API_KEY` | 任意。PubMed はこれがあれば毎秒 10 件、なければ 3 件まで |
 | `ZOTERO_*` | [8](#8-zotero) |
+| `AI_URL`、`AI_MODEL`、`AI_TIMEOUT`、`AI_ALLOW` | スキャンした PDF を読む手元の視覚モデル（[5.2](#52-本文)） |
 
 SSCI の表示: ✅ リストで確認、🟡 約 100 誌の組み込みのリストから推定（要確認）、🔍 不明、⚪ リストに無い。📕 本・❌ ワーキングペーパーとプレプリント・❓ 掲載先不明は、既定で検索結果から除く。
 
-### 10.1 再試行・キャッシュ・表示の言語
+### 10.1 このマシンの設定と、ワークスペースの設定
+
+- **このマシンの設定ファイル** `~/.config/refolio/env`（どの OS でも。Linux で `XDG_CONFIG_HOME` があれば `$XDG_CONFIG_HOME/refolio/env`。`REFOLIO_CONFIG` で別の場所を指せる）は、Priorwork・Octavo・Refolio が共有する。API キー・Zotero・手元の AI・雑誌リストの場所を、どのワークスペースにも一度で設定する。`.env` と同じ形（`KEY=value`。`#` がコメントになるのは行頭だけ）。本人だけが読めるようにする（権限 600）。ほかの人も読めれば Priorwork が警告し、作るときは 600 で作る。Priorwork が読む AI の鍵は、ここにも無い。
+- **ワークスペースの `.env`** はそれより優先され、そのワークスペースだけで変えたいものと、`ZOTERO_WRITE`（サーベイごとに決めるもの）を置く。プロセスの環境変数は、その両方より優先される。そこでの手元の AI の名前は `PRIORWORK_AI_URL`・`PRIORWORK_AI_MODEL`・`PRIORWORK_AI_TIMEOUT`・`PRIORWORK_AI_ALLOW`。接頭辞の無い `AI_URL` の環境変数は読まない。
+- `settings`（と設定ページ）は、いま効いている側に書く: `.env` にそのキーの値があれば `.env` に、無ければこのマシンの設定に。`settings --move-to-machine` は `.env` のキーをこのマシンの設定に移す（そこに別の値があるキーは移さず、名前を示す）。`doctor` は、ファイルと、そこから使っているキーと、`.env` が上書きしているキーを示す。
+
+### 10.2 再試行・キャッシュ・表示の言語
 
 - 再試行: HTTP 429・5xx・通信エラーは 5・10・20・40・60 秒待って、最大 5 回（`PRIORWORK_MAX_RETRIES`）。
 - キャッシュ: API の応答を `~/.cache/priorwork/` に 7 日保存する（`PRIORWORK_CACHE_TTL_DAYS`。`PRIORWORK_NO_CACHE=1` か `--no-cache` で使わない）。

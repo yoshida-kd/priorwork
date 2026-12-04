@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import __version__, derived, i18n, scaffold, settings, ssci
+from . import __version__, derived, i18n, machine, scaffold, settings, ssci
 import requests
 
 from .api import RETRY_STATUSES, ApiError, LiteratureClient, in_journals, not_research, parse_identifier
@@ -57,7 +57,7 @@ USAGE_LINES = [
     "  sync [--force|--diff]      update AGENTS.md, the skills and ./priorwork to the engine's version",
     "  doctor [--online]          diagnose the setup (API keys, SSCI list, engine version, …)",
     "  upgrade [--to X.Y.Z]       update the engine to the latest (or given) version, then sync",
-    "  settings                   show or change the API keys, Zotero and the SSCI list",
+    "  settings                   show or change the API keys, Zotero, the local AI and the SSCI list",
     "",
     "Surveys",
     "  status [SURVEY]            list the surveys / progress and next steps",
@@ -286,15 +286,28 @@ def cmd_settings(args, client):
         changed = settings.update(ROOT, values)
         if not args.json:
             print(t("Updated: {names}", names=", ".join(changed)) if changed else t("no changes"))
+    if args.move_to_machine:
+        got = settings.move_to_machine(ROOT)
+        if not args.json:
+            print(t("Moved to {path}: {names}", path=machine.path(), names=", ".join(got["moved"]))
+                  if got["moved"] else t("no changes"))
+        if got["conflicts"]:
+            print("[Notice] " + t("Not moved, because {path} has another value (remove one of them on the settings "
+                                  "page): {names}", path=machine.path(), names=", ".join(got["conflicts"])),
+                  file=sys.stderr)
     if args.json:
         return dump_json(settings.status(ROOT))
-    if not (args.stdin or args.import_ssci or args.import_scie):
+    if not (args.stdin or args.import_ssci or args.import_scie or args.move_to_machine):
         st = settings.status(ROOT)
-        print(st["env"] + ("" if st["exists"] else " " + t("(not created yet)")))
+        print(t("This machine: {path}", path=st["machine"]) + ("" if st["machine_exists"] else " " + t("(not created yet)")))
+        print(t("This workspace: {path}", path=st["env"]) + ("" if st["exists"] else " " + t("(not created yet)")))
+        where = {"workspace": ".env", "machine": t("this machine")}
         for item in st["items"]:
             shown = t("set") if item["set"] else t("not set")
             if item["value"]:
                 shown += f" ({item['value']})"
+            if item["source"]:
+                shown += f" [{where[item['source']]}]"
             print(f"  {item['key']}: {shown}")
         print(t("SSCI journal list") + ": " + (f"{st['ssci']['file']} ({st['ssci']['journals']})" if st["ssci"]["file"]
                                                else t("not set")))
@@ -1274,6 +1287,12 @@ def cmd_fulltext(args, client):
         entry["fulltext_failed"] = {"at": now_iso(), "reason": str(e).splitlines()[0]}
         s.save()
         raise
+    zocr = info.pop("zotero_ocr", None)
+    if zocr:     # Zotero に足した OCR の本文の添付は、ほかの書き込みと同じく記録して --undo で戻せるようにする
+        s.set_zotero_written([*s.zotero_written, {"number": entry["number"], "key": zocr["key"], "action": "ocr",
+                                                  "collection": "", "version": zocr["version"], "at": now_iso(),
+                                                  "filename": zocr["filename"]}])
+        info["zotero_attachment"] = zocr["key"]
     entry["fulltext"] = info
     entry.pop("fulltext_failed", None)
     s.save()
@@ -1302,7 +1321,13 @@ def cmd_fulltext(args, client):
     if info.get("references_chars"):
         print(t("* The references ({chars} characters) are kept apart: `--references` shows them",
                 chars=f"{info['references_chars']:,}"))
-    if info.get("extractor") == "docling":
+    if info.get("ocr"):
+        print(t("* The PDF is scanned page images, so this is text recognised by OCR: letters and numbers can be wrong. "
+                "Check numbers against the page in the PDF"))
+        if info.get("zotero_attachment"):
+            print(t("* Added the recognised text to the paper in Zotero (an .ocr.md attachment); next time it is read "
+                    "from there"))
+    elif info.get("extractor") == "docling":
         print(t("* Read with Docling: headings and tables are kept as Markdown"))
     else:
         print(t("* Extracted text can garble columns, tables and formulas. Check numbers against the page in the PDF too."))
@@ -1407,10 +1432,12 @@ def print_written(written: List[Dict[str, Any]], coll: Dict[str, str], add: bool
     else:
         print(t("Would undo (nothing written yet):") if dry_run else t("Undid what Priorwork wrote to Zotero:"))
     labels = {"create": t("new item from the bibliographic data"), "collect": t("item already in the library"),
+              "ocr": t("the recognised text (.ocr.md) attached to the item"),
               "trash": t("to the Zotero trash"), "keep": t("kept (changed in Zotero since)"),
               "uncollect": t("out of the collection"), "gone": t("no longer in Zotero")}
     if not add and dry_run:   # 作ったアイテムに手が入ったかは、書くときに確かめる
-        labels.update(create=t("to the Zotero trash, unless changed in Zotero since"), collect=labels["uncollect"])
+        labels.update(create=t("to the Zotero trash, unless changed in Zotero since"), collect=labels["uncollect"],
+                      ocr=t("the recognised text (.ocr.md) to the Zotero trash, unless changed since"))
     for w in written:
         if not dry_run and not w.get("done"):
             what = t("failed: {error}", error=w.get("error", ""))
@@ -1798,7 +1825,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--online", action="store_true", help=t("also check the connections to Semantic Scholar, OpenAlex and Zotero"))
 
     p = sub.add_parser("settings", parents=[common, as_json],
-                       help=t("show or change the settings in .env (API keys, Zotero) and the SSCI list"))
+                       help=t("show or change the settings (API keys, Zotero, local AI) and the SSCI list"))
+    p.add_argument("--move-to-machine", action="store_true",
+                   help=t("move the keys in the workspace's .env to this machine's settings (~/.config/refolio/env), "
+                          "shared by every workspace, Octavo and Refolio"))
     p.add_argument("--stdin", action="store_true",
                    help=t("read the values to write as a JSON object from stdin (an empty string removes one)"))
     p.add_argument("--import-ssci", metavar="CSV", help=t("import the SSCI list downloaded from the Master Journal List"))

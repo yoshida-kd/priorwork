@@ -2,11 +2,11 @@
   "name": "priorwork",
   "displayName": "Priorwork",
   "description": "%extension.description%",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "publisher": "yoshida-kd",
   "license": "MIT",
   "icon": "media/icon.png",
-  "galleryBanner": { "color": "#1f3a5f", "theme": "dark" },
+  "galleryBanner": { "color": "#16832e", "theme": "dark" },
   "homepage": "https://github.com/yoshida-kd/priorwork/tree/HEAD/vscode-extension#readme",
   "bugs": { "url": "https://github.com/yoshida-kd/priorwork/issues" },
   "repository": {
