@@ -175,9 +175,12 @@ def run_checks(root: Path, client: Optional[Any] = None) -> List[Check]:
     except ai.AIError as e:
         ep, ai_error = None, str(e)
     scans = t("Scanned PDFs")
-    if not scan.command():
+    refolio = scan.command()
+    if not refolio:
         out.append((OK, scans, t("Cannot be read (optional: `{install}` reads them with Refolio on this machine)",
                                  install=scan.INSTALL)))
+    elif scan.too_old(refolio):
+        out.append((WARN, scans, scan.too_old(refolio)))
     else:
         out.append((WARN if ai_error else OK, scans, ai_error or (
             t("Read with Refolio (NDLOCR-Lite if `refolio setup --ocr` was run, then the AI model {model} at {url})",

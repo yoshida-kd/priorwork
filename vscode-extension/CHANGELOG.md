@@ -3,6 +3,22 @@
 Priorwork's command-line tool (`priorwork` on PyPI) and this extension are
 released together, under one version number.
 
+## 0.2.5
+
+- **An old Refolio is caught.** `priorwork doctor` used to show "Scanned PDFs" as fine whenever a
+  `refolio` command was found, even one too old to have `refolio text` (such as 0.1.2b1 left on
+  PATH by an older Refolio extension). It now checks the version (0.1.6 or later) and warns with
+  `pip install "priorwork[ocr]"` (or, when it is the Refolio extension's, "Refolio: Set up");
+  reading a scanned PDF stops with the same advice.
+- **A scanned PDF with a line of text on one page only is recognised as scanned.** Pages without
+  text were not counted, so a 34-page scan whose only text was the distributor's line on page 1
+  ("… SAGE Social Science Collections …") looked like one page of text and was never sent to OCR.
+- **`check` points to scans left unrecognised.** Included papers whose saved text is page images
+  never sent to OCR (fetched before this fix) are listed, with `fulltext … --refresh` to read them.
+- **`fulltext --ocr [ndlocr|ai]` forces OCR** for a PDF whose text layer is garbled.
+- **A failed Zotero attachment of the recognised text is kept in the result**
+  (`zotero_attachment_error`) and shown at the end of `fulltext`, not only as a passing notice.
+
 ## 0.2.4
 
 - **Requests from Octavo can be closed from a survey's worktree.** The requests folder is the

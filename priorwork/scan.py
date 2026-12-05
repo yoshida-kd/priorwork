@@ -9,8 +9,10 @@ Refolio が送らずに止める。鍵は送らない。
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +24,7 @@ from .ai import Endpoint
 from .i18n import t
 
 INSTALL = 'pip install "priorwork[ocr]"'
+NEEDED = (0, 1, 6)          # `refolio text` が入った版（pyproject の ocr と同じ）
 
 
 class ScanError(Exception):
@@ -38,16 +41,50 @@ def command() -> Optional[List[str]]:
     return [found] if found else None
 
 
-def read(pdf: bytes, ep: Optional[Endpoint]) -> Tuple[str, int, Dict[str, str]]:
-    """PDF の文字を読む。(ページの印 `=== page N ===` 付きの Markdown, ページ数, {ページ: 使った道具})。"""
+@functools.lru_cache(maxsize=None)
+def _version(cmd: Tuple[str, ...]) -> str:
+    try:
+        done = subprocess.run([*cmd, "--version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    m = re.search(r"\d+(?:\.\d+)+\S*", done.stdout or "")
+    return m.group(0) if done.returncode == 0 and m else ""
+
+
+def version(cmd: List[str]) -> str:
+    """refolio の版（`refolio --version`）。分からなければ空。"""
+    return _version(tuple(cmd))
+
+
+def too_old(cmd: List[str]) -> str:
+    """見つかった refolio が古くて `refolio text` が無ければ、その理由（使えるなら空）。PATH に古いもの
+    （拡張機能の古い環境など）があると、ここで気づく。"""
+    found = version(cmd)
+    nums = tuple(int(x) for x in re.findall(r"\d+", found)[:3])
+    if not found or nums >= NEEDED:
+        return ""
+    why = t("Refolio {version} ({path}) is too old to read PDFs; {needed} or later is needed: {install}",
+            version=found, path=cmd[0], needed=".".join(map(str, NEEDED)), install=INSTALL)
+    if "yoshida-kd.refolio" in cmd[0]:     # Refolio の拡張機能の環境（拡張機能を上げても、セットアップまでは古いまま）
+        why += t(", or run \"Refolio: Set up\" from the VS Code Command Palette (it updates the extension's Refolio)")
+    return why
+
+
+def read(pdf: bytes, ep: Optional[Endpoint], engine: Optional[str] = None) -> Tuple[str, int, Dict[str, str]]:
+    """PDF の文字を読む。engine（"ndlocr" / "ai"）を決めれば、文字の層を使わずにそれで読む。(ページの印 `=== page N ===` 付きの Markdown, ページ数, {ページ: 使った道具})。"""
     cmd = command()
     if not cmd:
         raise ScanError(t("Refolio is not installed: {install}", install=INSTALL))
+    old = too_old(cmd)
+    if old:
+        raise ScanError(old)
     env = dict(os.environ)
     with tempfile.TemporaryDirectory() as d:
         src = Path(d) / "paper.pdf"
         src.write_bytes(pdf)
-        argv = [*cmd, "text", str(src), "--json"]
+        argv = [*cmd, "text", str(src), "--json", *(["--engine", engine] if engine else [])]
+        if engine == "ai" and ep is None:
+            raise ScanError(t("No local AI is set: set AI_URL and AI_MODEL in ~/.config/refolio/env, or use --ocr ndlocr"))
         if ep is not None:
             argv += ["--ai-url", ep.url, "--ai-model", ep.model]
             if ep.allow:

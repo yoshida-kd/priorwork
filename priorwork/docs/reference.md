@@ -339,6 +339,13 @@ pages). Only the extracted text is kept, in `.priorwork/cache/fulltext/`. A fail
   survey's Zotero writes (`zotero --undo` trashes it). Next time, on any machine, `fulltext` reads
   that attachment (`"ocr": "zotero"`) instead of recognising the pages again. With WebDAV, the share
   must be writable for this; if it is not, nothing is added and the text stays in the local cache.
+  A failed attachment is kept in the result (`"zotero_attachment_error"`) and shown at the end.
+- **`--ocr` forces OCR** when a PDF has a text layer that is garbled (old publisher OCR, broken
+  Japanese encoding): Refolio reads the page images and ignores the layer and any earlier
+  `_ocr.md`. `--ocr` (or `--ocr ndlocr`) uses NDLOCR-Lite, `--ocr ai` the local AI. It takes minutes
+  per paper, so use it only when the text is unreadable. `check` lists included papers whose saved
+  text is unrecognised page images (fetched before 0.2.5, which missed some): fetch them again with
+  `--refresh`.
 - **The local vision model.** `AI_URL` (an OpenAI-compatible server such as Ollama, LM Studio,
   llama.cpp's server or vLLM, e.g. `http://localhost:11434/v1`) and `AI_MODEL` (a vision model) in
   this machine's settings (below), the same ones Octavo and Refolio use. Priorwork passes them to
@@ -582,7 +589,7 @@ are left out of searches by default.
 ./priorwork fix SURVEY [N] --issue-years [--dry-run]
 ./priorwork fix SURVEY N --confirm-warning TEXT --reason "..."
 ./priorwork card SURVEY N [--set KEY=VALUE ...]
-./priorwork fulltext SURVEY N [--pdf PATH] [--refresh] | --outline | --pages N-M | --grep WORDS [--context N] | --references
+./priorwork fulltext SURVEY N [--pdf PATH] [--refresh] [--ocr [ndlocr|ai]] | --outline | --pages N-M | --grep WORDS [--context N] | --references
 ./priorwork render SURVEY
 ./priorwork check SURVEY [--offline]
 ./priorwork audit SURVEY [--by "<model>" --note "..."]

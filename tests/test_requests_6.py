@@ -149,6 +149,14 @@ def test_a_scanned_pdf_with_a_watermark_line_has_no_content():
     assert content_chars(real)[1] > 300 * 24
 
 
+def test_a_scanned_pdf_with_one_line_on_its_first_page_only():
+    """配信元の 1 行が 1 ページ目にだけあり、ほかのページは空（priorwork2026 の SAGE の 34 ページ）。"""
+    from priorwork.fulltext import scanned
+    text = "=== page 1 ===\n\nfrom the SAGE Social Science Collections. All Rights Reserved.\n" + "".join(
+        f"\n\n=== page {i} ===\n\n" for i in range(2, 35))
+    assert content_chars(text) == (34, 54) and scanned(text)
+
+
 def test_check_does_not_ask_to_fill_in_from_a_scanned_text(s, tmp_path):
     scan = "".join(f"=== page {i} ===\n\nDownloaded from informs.org\n\n" for i in range(1, 30))
     (tmp_path / "ft.txt").write_text(scan, encoding="utf-8")

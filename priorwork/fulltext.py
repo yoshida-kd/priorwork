@@ -410,7 +410,10 @@ def content_chars(text: str) -> Tuple[int, int]:
     repeated = {ln for ln, n in counts.items() if len(pages) >= 2 and n * 2 >= len(pages) and len(ln) <= 150}
     chars = sum(len(re.sub(r"\s+", "", ln)) for ls in lines for ln in ls
                 if ln not in repeated and not re.match(r"(?i)downloaded from\b", ln))
-    return len(pages), chars
+    # ページ数は印の数（文字の無いページも数える。数えないと、1 ページにだけ配信元の 1 行がある画像の PDF が
+    # 「1 ページで 50 字」になり、スキャンとみなされない）
+    marked = len(re.findall(r"^=== page \d+ ===$", text, re.M))
+    return max(marked, len(pages)), chars
 
 
 def oa_pdf_urls(record: Dict[str, Any], client: Any) -> List[Tuple[str, str]]:
@@ -439,7 +442,8 @@ def oa_pdf_urls(record: Dict[str, Any], client: Any) -> List[Tuple[str, str]]:
 
 
 def fetch_fulltext(entry: Dict[str, Any], client: Any, pdf_path: Optional[str] = None,
-                   out_dir: Optional[Path] = None, zotero: Any = None) -> Dict[str, Any]:
+                   out_dir: Optional[Path] = None, zotero: Any = None, ocr: Optional[str] = None) -> Dict[str, Any]:
+    """本文を取る。ocr（"ndlocr" / "ai"）なら、PDF に文字の層があっても Refolio でページの画像を読む（層が化けているとき）。"""
     from .zotero import ZoteroError
 
     out_dir = out_dir or FULLTEXT_DIR
@@ -517,14 +521,16 @@ def fetch_fulltext(entry: Dict[str, Any], client: Any, pdf_path: Optional[str] =
                             "\n  → " + t("Attach the PDF in Zotero, or give it with `--pdf <path>`"))
 
     engine = pdf_engine() if pdf is not None else ""
-    ocr, tool = "", ""   # 文字認識した本文: "refolio"（いま認識した）/ "zotero"（前に認識して Zotero に置いたもの）
+    force, ocr, tool = ocr, "", ""   # 文字認識した本文: "refolio"（いま認識した）/ "zotero"（前に認識して Zotero に置いたもの）
+    if force and pdf is None:
+        raise FulltextError(t("There is no PDF to recognise ({source}). Give it with `--pdf <path>`", source=source))
     if pdf is not None:
-        text, n_pages = extract_text(pdf, engine)
-        if scanned(text):
-            text, n_pages, ocr, tool = read_scanned(pdf, record, source, zotero, zitem)
+        text, n_pages = ("", 0) if force else extract_text(pdf, engine)
+        if force or scanned(text):
+            text, n_pages, ocr, tool = read_scanned(pdf, record, source, zotero, zitem, force)
     if len(text) < 500:
         raise FulltextError(t("Could not extract text from the PDF (probably a scanned image): {source}", source=source))
-    if pdf is not None and scanned(text):
+    if pdf is not None and scanned(text) and not force:
         pages, chars = content_chars(text)
         raise FulltextError(t("Could not extract text from the PDF (probably a scanned image): {source}",
                               source=source) + "\n  " + t(
@@ -552,17 +558,17 @@ def scanned(text: str) -> bool:
 
 
 def read_scanned(pdf: bytes, record: Dict[str, Any], source: str, zotero: Any,
-                 zitem: Any) -> Tuple[str, int, str, str]:
+                 zitem: Any, engine: Optional[str] = None) -> Tuple[str, int, str, str]:
     """画像だけの PDF の本文: 前に文字認識して Zotero に置いた本文（`*_ocr.md`）があればそれを、無ければ
     Refolio（`refolio text`: 文字層 → NDLOCR-Lite → 手元の AI）で文字認識する。(テキスト, ページ数, "zotero" / "refolio", 使った道具の名前)。"""
     from .zotero import ZoteroError
     import sys
 
-    local = find_zotero_ocr(record.get("doi", ""))
+    local = None if engine else find_zotero_ocr(record.get("doi", ""))   # 強制なら、前の認識の結果は使わない
     if local:
         text = local.read_text(encoding="utf-8", errors="replace")
         return text, len(pages_of(text)), "zotero", ""
-    if zotero is not None:
+    if zotero is not None and not engine:
         try:
             item = zitem or zotero.find_item(record, warn=False)
             for att in zotero.ocr_attachments(item["key"]) if item else []:
@@ -586,7 +592,7 @@ def read_scanned(pdf: bytes, record: Dict[str, Any], source: str, zotero: Any,
     print("[Notice] " + t("The PDF is scanned page images; recognising the text with Refolio (OCR). This takes a few "
                           "seconds a page"), file=sys.stderr)
     try:
-        text, n, engines = scan.read(pdf, ep)
+        text, n, engines = scan.read(pdf, ep, engine)
     except scan.ScanError as e:
         raise FulltextError(t("Could not extract text from the PDF (probably a scanned image): {source}",
                               source=source) + "\n  → " + str(e))
@@ -596,7 +602,7 @@ def read_scanned(pdf: bytes, record: Dict[str, Any], source: str, zotero: Any,
 def attach_ocr(text: str, record: Dict[str, Any], pdf_name: str, source: str, zotero: Any,
                zitem: Any, tool: str = "Refolio") -> Optional[Dict[str, Any]]:
     """文字認識した本文を、Zotero のその論文のアイテムに子の添付 `<PDF の名前>_ocr.md` として足す
-    （ZOTERO_WRITE=1 のときだけ）。足したら {key, version, parent, filename}。"""
+    （ZOTERO_WRITE=1 のときだけ）。足したら {key, version, parent, filename}、足せなければ {error}。"""
     from .zotero import OCR_SUFFIX, ZoteroError
     import sys
 
@@ -614,6 +620,6 @@ def attach_ocr(text: str, record: Dict[str, Any], pdf_name: str, source: str, zo
         print("[Notice] " + t("Added the recognised text to Zotero as {file} (`priorwork zotero <survey> --undo` "
                               "removes it)", file=filename), file=sys.stderr)
         return {**done, "parent": item["key"], "filename": filename}
-    except ZoteroError as e:
+    except ZoteroError as e:   # 失敗は結果にも残す（途中の通知は見落とされる）
         print("[Notice] " + t("Could not add the recognised text to Zotero: {error}", error=e), file=sys.stderr)
-        return None
+        return {"error": str(e)}

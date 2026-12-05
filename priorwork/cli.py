@@ -1276,21 +1276,23 @@ def cmd_fulltext(args, client):
     entry = s.get(args.number)
     if args.outline or args.pages or args.grep or args.references:
         return read_fulltext(s, entry, args)
-    reused = None if (args.pdf or args.refresh or fulltext_file(entry)) else reusable_fulltext(s, entry)
+    reused = None if (args.pdf or args.refresh or args.ocr or fulltext_file(entry)) else reusable_fulltext(s, entry)
     try:
         if reused:
             info = reused[1]
             print("[Notice] " + t("Using the full text that {survey} already fetched (`--refresh` fetches it again)",
                                   survey=reused[0]), file=sys.stderr)
         else:
-            info = fetch_fulltext(entry, client, pdf_path=args.pdf, zotero=ZoteroClient.from_env())
+            info = fetch_fulltext(entry, client, pdf_path=args.pdf, zotero=ZoteroClient.from_env(), ocr=args.ocr)
     except FulltextError as e:
         # 「試して取れなかった」を残す（check が「試していない」と区別する）
         entry["fulltext_failed"] = {"at": now_iso(), "reason": str(e).splitlines()[0]}
         s.save()
         raise
     zocr = info.pop("zotero_ocr", None)
-    if zocr:     # Zotero に足した OCR の本文の添付は、ほかの書き込みと同じく記録して --undo で戻せるようにする
+    if zocr and zocr.get("error"):
+        info["zotero_attachment_error"] = zocr["error"]
+    elif zocr:     # Zotero に足した OCR の本文の添付は、ほかの書き込みと同じく記録して --undo で戻せるようにする
         s.set_zotero_written([*s.zotero_written, {"number": entry["number"], "key": zocr["key"], "action": "ocr",
                                                   "collection": "", "version": zocr["version"], "at": now_iso(),
                                                   "filename": zocr["filename"]}])
@@ -1329,6 +1331,9 @@ def cmd_fulltext(args, client):
         if info.get("zotero_attachment"):
             print(t("* Added the recognised text to the paper in Zotero (an _ocr.md attachment); next time it is read "
                     "from there"))
+        if info.get("zotero_attachment_error"):
+            print(t("* Could not add the recognised text to Zotero, so it is only in this workspace's cache: {error}",
+                    error=info["zotero_attachment_error"]))
     elif info.get("extractor") == "docling":
         print(t("* Read with Docling: headings and tables are kept as Markdown"))
     else:
@@ -2014,6 +2019,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--pdf", help=t("the path of the PDF"))
     p.add_argument("--refresh", action="store_true",
                    help=t("fetch it again, even when another survey in the workspace already has it"))
+    p.add_argument("--ocr", nargs="?", const="ndlocr", choices=("ndlocr", "ai"),
+                   help=t("recognise the PDF's page images with Refolio even if it has a text layer (when the layer "
+                          "is garbled). ndlocr (default): NDLOCR-Lite; ai: the local AI"))
     reading = p.add_mutually_exclusive_group()
     reading.add_argument("--outline", action="store_true",
                          help=t("show the headings and the table and figure captions of the saved full text, with their pages"))

@@ -1,4 +1,6 @@
 """画像だけの PDF: Refolio（refolio text）で文字認識（OCR）し、その本文を Zotero の子の添付 `_ocr.md` に残して次から使う。"""
+import os
+import shutil
 import io
 import json
 import zipfile
@@ -175,7 +177,7 @@ def test_without_refolio_a_scanned_pdf_says_how_to_read_it(ws, monkeypatch):
 def test_a_scanned_pdf_is_recognised_and_attached_to_zotero(ws, tmp_path, monkeypatch):
     monkeypatch.setattr(scan, "command", lambda: ["refolio"])
     ocr_calls = []
-    monkeypatch.setattr(scan, "read", lambda pdf, ep: ocr_calls.append((pdf, ep)) or (OCR_TEXT, 8, ENGINES))
+    monkeypatch.setattr(scan, "read", lambda pdf, ep, engine=None: ocr_calls.append((pdf, ep)) or (OCR_TEXT, 8, ENGINES))
     z = client(tmp_path)
     server = Server(z)
     monkeypatch.setattr(zotero.requests, "request", server)
@@ -210,7 +212,7 @@ def test_a_local_ocr_text_is_read_first(ws, tmp_path, monkeypatch):
     local.write_text(OCR_TEXT, encoding="utf-8")
     monkeypatch.setattr(fulltext, "find_zotero_ocr", lambda doi: local)
     monkeypatch.setattr(scan, "command", lambda: ["refolio"])
-    monkeypatch.setattr(scan, "read", lambda pdf, ep: pytest.fail("OCR again"))
+    monkeypatch.setattr(scan, "read", lambda pdf, ep, engine=None: pytest.fail("OCR again"))
     monkeypatch.setattr(cli.ZoteroClient, "from_env", classmethod(lambda cls: None))
     ws("fulltext", ws.name, "1", "--pdf", ws.pdf)
     assert Survey.load(ws.name).get(1)["fulltext"]["ocr"] == "zotero"
@@ -219,13 +221,74 @@ def test_a_local_ocr_text_is_read_first(ws, tmp_path, monkeypatch):
 def test_when_refolio_fails_the_paper_is_not_read(ws, monkeypatch):
     monkeypatch.setattr(scan, "command", lambda: ["refolio"])
 
-    def fails(pdf, ep):
+    def fails(pdf, ep, engine=None):
         raise scan.ScanError("Refolio could not read the PDF: no OCR engine")
     monkeypatch.setattr(scan, "read", fails)
     monkeypatch.setattr(cli.ZoteroClient, "from_env", classmethod(lambda cls: None))
     with pytest.raises(SystemExit) as e:
         cli.main(["fulltext", ws.name, "1", "--pdf", ws.pdf])
     assert "no OCR engine" in str(e.value.code)
+
+
+def test_a_failed_attachment_is_kept_in_the_result(ws, tmp_path, monkeypatch):
+    """Zotero に足せなかったことは、途中の通知だけでなく結果にも残す（見落とされないように）。"""
+    monkeypatch.setattr(scan, "command", lambda: ["refolio"])
+    monkeypatch.setattr(scan, "read", lambda pdf, ep, engine=None: (OCR_TEXT, 8, ENGINES))
+    z = client(tmp_path)
+    monkeypatch.setattr(zotero.requests, "request", Server(z, webdav_writable=False))
+    monkeypatch.setattr(cli.ZoteroClient, "from_env", classmethod(lambda cls: z))
+    out = json.loads(ws("fulltext", ws.name, "1", "--pdf", ws.pdf, "--json").out)
+    assert "WebDAV" in out["zotero_attachment_error"] and "zotero_attachment" not in out
+    assert not Survey.load(ws.name).zotero_written
+    done = ws("fulltext", ws.name, "1", "--pdf", ws.pdf, "--refresh")
+    assert "Zotero に足せなかった" in done.out and "WebDAV" in done.out
+
+
+def test_ocr_can_be_forced_on_a_pdf_with_a_text_layer(ws, tmp_path, monkeypatch):
+    """文字の層が化けているときは --ocr で、層を使わずにページの画像を読む（前の認識の結果も使わない）。"""
+    garbled = "".join(f"\n\n=== page {i} ===\n\n" + "ãƒ×ﾃ " * 400 for i in range(1, 9))
+    monkeypatch.setattr(fulltext, "extract_text", lambda pdf, engine=None: (garbled, 8))
+    local = tmp_path / "old_ocr.md"
+    local.write_text("old", encoding="utf-8")
+    monkeypatch.setattr(fulltext, "find_zotero_ocr", lambda doi: local)
+    monkeypatch.setattr(scan, "command", lambda: ["refolio"])
+    calls = []
+    monkeypatch.setattr(scan, "read", lambda pdf, ep, engine=None: calls.append(engine) or (OCR_TEXT, 8, ENGINES))
+    monkeypatch.setattr(cli.ZoteroClient, "from_env", classmethod(lambda cls: None))
+    ws("fulltext", ws.name, "1", "--pdf", ws.pdf)
+    assert calls == [] and "ocr" not in Survey.load(ws.name).get(1)["fulltext"]     # ふだんは層を使う
+    ws("fulltext", ws.name, "1", "--pdf", ws.pdf, "--ocr")
+    ws("fulltext", ws.name, "1", "--pdf", ws.pdf, "--ocr", "ai")
+    assert calls == ["ndlocr", "ai"] and Survey.load(ws.name).get(1)["fulltext"]["ocr"] == "refolio"
+
+
+def test_refolio_is_told_the_engine(monkeypatch):
+    monkeypatch.setattr(scan, "command", lambda: ["/venv/bin/refolio"])
+    monkeypatch.setattr(scan, "too_old", lambda cmd: "")
+    fake = Refolio(['{"event":"result","src":"x","pages":1,"engines":{"1":"ndlocr"},"out":null,"text":"PDF"}'])
+    monkeypatch.setattr(scan.subprocess, "Popen", fake)
+    scan.read(b"%PDF", None, "ndlocr")
+    assert fake.calls[0][0][3:] == ["--json", "--engine", "ndlocr"]
+    with pytest.raises(scan.ScanError, match="AI_URL"):
+        scan.read(b"%PDF", None, "ai")
+
+
+def test_check_points_to_scans_left_unrecognised(ws, tmp_path):
+    from priorwork.check import check_survey
+    s = Survey.load(ws.name)
+    path = tmp_path / "ft" / "001.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("=== page 1 ===\n\nfrom the SAGE Social Science Collections.\n"
+                    + "".join(f"\n\n=== page {i} ===\n\n" for i in range(2, 31)), encoding="utf-8")
+    s.get(1)["fulltext"] = {"path": str(path), "source": "zotero:X", "pages": 30, "chars": 40,
+                            "page_markers": True, "extractor": "pypdf"}
+    s.save()
+    found = [m for lvl, m in check_survey(Survey.load(ws.name), None)]
+    assert any("--refresh" in m and "#1" in m for m in found), found
+    s = Survey.load(ws.name)
+    s.get(1)["fulltext"]["ocr"] = "refolio"
+    s.save()
+    assert not any("--refresh" in m for lvl, m in check_survey(Survey.load(ws.name), None))
 
 
 # ---- refolio text を呼ぶ ----
@@ -263,6 +326,7 @@ def test_refolio_gets_the_ai_that_priorwork_uses(monkeypatch, capsys):
         '{"event":"result","src":"x","pages":2,"engines":{"1":"layer","2":"ai"},"out":null,'
         '"text":"=== page 1 ===\\n\\nPDF"}'])
     monkeypatch.setattr(scan.subprocess, "Popen", fake)
+    monkeypatch.setattr(scan, "too_old", lambda cmd: "")
     ep = ai.endpoint()
     text, pages, engines = scan.read(b"%PDF scanned", ep)
     assert (text, pages, engines) == ("=== page 1 ===\n\n%PDF scanned", 2, {"1": "layer", "2": "ai"})
@@ -277,6 +341,7 @@ def test_refolio_gets_the_ai_that_priorwork_uses(monkeypatch, capsys):
 def test_a_refolio_error_is_reported(monkeypatch):
     monkeypatch.setattr(scan, "command", lambda: ["refolio"])
     monkeypatch.setattr(scan.subprocess, "Popen", Refolio(['{"event":"error","message":"not a local host: x"}']))
+    monkeypatch.setattr(scan, "too_old", lambda cmd: "")
     with pytest.raises(scan.ScanError, match="not a local host"):
         scan.read(b"%PDF", None)
 
@@ -313,3 +378,28 @@ def test_the_ai_settings(monkeypatch):
         ai.endpoint()
     monkeypatch.delenv("PRIORWORK_AI_URL")
     assert ai.endpoint() is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="a shell script stands in for refolio")
+def test_an_old_refolio_is_reported_not_run(tmp_path, monkeypatch):
+    """PATH の refolio が古い（`refolio text` が無い）と、doctor が WARN を出し、読むときも案内して止まる。"""
+    from priorwork import doctor
+    old = tmp_path / "refolio"
+    old.write_text("#!/bin/sh\necho 'refolio 0.1.2b1'\n")
+    old.chmod(0o755)
+    monkeypatch.setattr(scan, "command", lambda: [str(old)])
+    assert "0.1.2b1" in scan.too_old([str(old)]) and "0.1.6" in scan.too_old([str(old)])
+    with pytest.raises(scan.ScanError, match="0.1.2b1"):
+        scan.read(b"%PDF", None)
+    scaffold.init(tmp_path / "ws")
+    found = [c for c in doctor.run_checks(tmp_path / "ws") if c[1] == "スキャンした PDF"]
+    assert found and found[0][0] == doctor.WARN and "0.1.2b1" in found[0][2], found
+    new = tmp_path / "new" / "refolio"
+    new.parent.mkdir()
+    new.write_text("#!/bin/sh\necho 'refolio 0.1.6'\n")
+    new.chmod(0o755)
+    assert scan.too_old([str(new)]) == ""
+    ext = tmp_path / "globalStorage" / "yoshida-kd.refolio" / "env" / "bin" / "refolio"
+    ext.parent.mkdir(parents=True)
+    shutil.copy(old, ext)
+    assert "Refolio: セットアップ" in scan.too_old([str(ext)]) and "Refolio: セットアップ" not in scan.too_old([str(old)])

@@ -1243,6 +1243,24 @@ MESSAGES = {
     "the AI model {model}": "AI のモデル {model}",
     "AI connection": "AI への接続",
     # -- このマシンの設定（machine.py）と Refolio による文字認識（scan.py） --
+    "recognise the PDF's page images with Refolio even if it has a text layer (when the layer is garbled). ndlocr "
+    "(default): NDLOCR-Lite; ai: the local AI":
+        "文字の層があっても、PDF のページの画像を Refolio で読む（層が化けているとき）。ndlocr（既定）: NDLOCR-Lite、"
+        "ai: 手元の AI",
+    "There is no PDF to recognise ({source}). Give it with `--pdf <path>`":
+        "文字認識する PDF がありません（{source}）。`--pdf <path>` で渡してください",
+    "No local AI is set: set AI_URL and AI_MODEL in ~/.config/refolio/env, or use --ocr ndlocr":
+        "手元の AI が設定されていません。~/.config/refolio/env に AI_URL と AI_MODEL を書くか、--ocr ndlocr を使ってください",
+    "* Could not add the recognised text to Zotero, so it is only in this workspace's cache: {error}":
+        "* 文字認識した本文を Zotero に足せなかったので、このワークスペースのキャッシュにだけあります: {error}",
+    "The full text of {numbers} is scanned page images that were not recognised (OCR). Fetch {n|it|them} again to "
+    "recognise the text with Refolio: `priorwork fulltext {name} N --refresh`":
+        "{numbers}（{n} 本）の本文は、文字認識（OCR）していない画像だけのものです。取り直すと Refolio が文字を読みます: "
+        "`priorwork fulltext {name} N --refresh`",
+    ", or run \"Refolio: Set up\" from the VS Code Command Palette (it updates the extension's Refolio)":
+        "。または、VS Code のコマンドパレットで「Refolio: セットアップ」を実行する（拡張機能の Refolio が新しくなる）",
+    "Refolio {version} ({path}) is too old to read PDFs; {needed} or later is needed: {install}":
+        "Refolio {version}（{path}）は古く、PDF の文字を読めません。{needed} 以降が要ります: {install}",
     "  settings                   show or change the API keys, Zotero, the local AI and the SSCI list":
         "  settings                   API キー・Zotero・手元の AI・SSCI リストの設定を表示・変更",
     "# Settings shared by Refolio, Priorwork and Octavo on this machine (KEY=value)":

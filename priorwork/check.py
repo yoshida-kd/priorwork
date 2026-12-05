@@ -390,7 +390,7 @@ def _check_survey(survey: Survey, client: Optional[Any] = None) -> List[Finding]
         abstract = evidence_label(EVIDENCE_ABSTRACT, survey.lang)
         fetched = [e for e in abstract_only if e.get("fulltext") and not _unusable_fulltext(survey, e)]
         failed = [e for e in abstract_only if (not e.get("fulltext") and e.get("fulltext_failed"))
-                  or (e.get("fulltext") and _unusable_fulltext(survey, e))]
+                  or (e.get("fulltext") and _unusable_fulltext(survey, e) and not _unread_scan(survey, e))]
         untried = [e for e in abstract_only if not e.get("fulltext") and not e.get("fulltext_failed")]
         if untried:
             findings.append((WARN, t("The depth is full, but {n|# card is|# cards are} \"{abstract}\" without trying the "
@@ -404,6 +404,14 @@ def _check_survey(survey: Survey, client: Optional[Any] = None) -> List[Finding]
             findings.append((INFO, t("No full text could be found for {numbers}, so {n|its card is|their cards are} "
                                      "\"{abstract}\". Attach the PDF in Zotero (or give it with `--pdf`) to read it",
                                      n=len(failed), abstract=abstract, numbers=_numbers(failed))))
+
+    # 7b. 文字認識しないまま残った画像だけの本文（0.2.5 より前は、文字の無いページを数えずに見逃すことがあった）。
+    # 取り直せば Refolio が読む
+    unread = [e for e in included if _unread_scan(survey, e)]
+    if unread:
+        findings.append((INFO, t("The full text of {numbers} is scanned page images that were not recognised (OCR). "
+                                 "Fetch {n|it|them} again to recognise the text with Refolio: `priorwork fulltext "
+                                 "{name} N --refresh`", n=len(unread), numbers=_numbers(unread), name=survey.name)))
 
     # 8. 原稿の下書きで引用する論文は、深さによらず本文で確かめる
     if survey.manuscript:
@@ -515,6 +523,18 @@ def _unusable_fulltext(survey: Survey, entry: dict) -> bool:
         return True
     text = _fulltext(survey, entry)
     if not text or not (entry.get("fulltext") or {}).get("page_markers"):
+        return False
+    pages, chars = content_chars(text)
+    return pages >= 2 and chars < MIN_CHARS_PER_PAGE * pages
+
+
+def _unread_scan(survey: Survey, entry: dict) -> bool:
+    """PDF から取った本文が、文字認識していない画像だけのもの（出版社のプレビューは除く）。"""
+    info = entry.get("fulltext") or {}
+    if not info.get("page_markers") or info.get("ocr") or incomplete_fulltext(entry):
+        return False
+    text = _fulltext(survey, entry)
+    if not text:
         return False
     pages, chars = content_chars(text)
     return pages >= 2 and chars < MIN_CHARS_PER_PAGE * pages

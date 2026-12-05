@@ -102,7 +102,7 @@ def ws(tmp_path, monkeypatch, capsys):
 
 
 def fetched(monkeypatch, calls):
-    def fake(entry, client, pdf_path=None, out_dir=None, zotero=None):
+    def fake(entry, client, pdf_path=None, out_dir=None, zotero=None, ocr=None):
         calls.append(entry["key"])
         out = fulltext.FULLTEXT_DIR / f"{entry['number']:03d}.txt"
         out.parent.mkdir(parents=True, exist_ok=True)
