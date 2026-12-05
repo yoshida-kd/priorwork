@@ -3,6 +3,15 @@
 Priorwork's command-line tool (`priorwork` on PyPI) and this extension are
 released together, under one version number.
 
+## 0.2.6
+
+- **The recognised text can now be attached to Zotero through WebDAV.** The new attachment item
+  lacked `"version": 0`, which Zotero's API needs when the key is chosen by the client, so every
+  attachment through WebDAV was refused (found on the first try against a real library).
+- **A WebDAV write that fails says why.** The message showed "HTTP 401/403" whatever the server
+  answered (or when it could not be reached); it now shows the server's answer, and says that the
+  WebDAV account must be able to create files in the share (in Nextcloud: Create and Edit).
+
 ## 0.2.5
 
 - **An old Refolio is caught.** `priorwork doctor` used to show "Scanned PDFs" as fine whenever a

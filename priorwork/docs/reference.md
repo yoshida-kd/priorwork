@@ -337,8 +337,9 @@ pages). Only the extracted text is kept, in `.priorwork/cache/fulltext/`. A fail
   against the PDF page. With `ZOTERO_WRITE=1` and the paper in Zotero, the text is attached to the
   item as `<PDF name>_ocr.md` (tag `priorwork:ocr`; its note names what read it), logged with the
   survey's Zotero writes (`zotero --undo` trashes it). Next time, on any machine, `fulltext` reads
-  that attachment (`"ocr": "zotero"`) instead of recognising the pages again. With WebDAV, the share
-  must be writable for this; if it is not, nothing is added and the text stays in the local cache.
+  that attachment (`"ocr": "zotero"`) instead of recognising the pages again. With WebDAV, the WebDAV
+  account must be able to create files in the share (in Nextcloud, share it with Create and Edit);
+  if it cannot, nothing is added and the text stays in the local cache.
   A failed attachment is kept in the result (`"zotero_attachment_error"`) and shown at the end.
 - **`--ocr` forces OCR** when a PDF has a text layer that is garbled (old publisher OCR, broken
   Japanese encoding): Refolio reads the page images and ignores the layer and any earlier

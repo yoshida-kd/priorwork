@@ -576,7 +576,8 @@ class ZoteroClient:
         if self.webdav_url:
             key = "".join(secrets.choice(KEY_CHARS) for _ in range(8))
             names = self._put_webdav(key, filename, content, md5, mtime)
-            made = self._create([{**data, "key": key, "md5": md5, "mtime": mtime}])[0]
+            # キーをこちらで決めて作るときは、新しいアイテムだと示す版 0 が要る（無いと API が断る）
+            made = self._create([{**data, "key": key, "version": 0, "md5": md5, "mtime": mtime}])[0]
             if "key" not in made:
                 for name in names:     # 添付を作れなければ、置いたファイルを消す
                     try:
@@ -616,12 +617,14 @@ class ZoteroClient:
         for name, data in ((f"{key}.zip", buf.getvalue()), (f"{key}.prop", prop)):
             try:
                 resp = self._request("PUT", f"{self.webdav_url}{name}", auth=self.webdav_auth, api=False, data=data)
-            except ZoteroError:
-                resp = None
-            if resp is None or not resp.ok:
-                raise ZoteroError("[WebDAV] " + t("Cannot write {file} (HTTP {status}). To keep the recognised text "
-                                                  "in Zotero, the WebDAV share must be writable",
-                                                  file=name, status=getattr(resp, "status_code", "401/403")))
+                reason = "" if resp.ok else f"HTTP {resp.status_code}"
+            except ZoteroError as e:      # 認証の失敗・つながらない。サーバーの答えをそのまま示す
+                reason = re.sub(r"^\[WebDAV\] ", "", str(e))
+            if reason:
+                raise ZoteroError("[WebDAV] " + t("Cannot write {file} ({reason}). To keep the recognised text in "
+                                                  "Zotero, the WebDAV account must be able to create files in the "
+                                                  "share (in Nextcloud, share it with Create and Edit)",
+                                                  file=name, reason=reason))
             names.append(name)
         return names
 

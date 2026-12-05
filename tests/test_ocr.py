@@ -51,6 +51,10 @@ class Server:
             self.files["s3"] = data
             return Resp(201)
         if method == "POST" and path == "/items":
+            if json[0].get("key") and "version" not in json[0]:   # 本物の API と同じく、キーを決めた書き込みには版が要る
+                return Resp(200, {"successful": {}, "failed": {"0": {
+                    "code": 428, "message": "Either If-Unmodified-Since-Version or 'version' property must be "
+                                           "provided for 'key'-based writes"}}})
             k = json[0].get("key") or "ATT"
             self.items[k] = {"key": k, "version": self.version, "data": dict(json[0], key=k)}
             return Resp(200, {"successful": {"0": {"key": k, "version": self.version}}, "failed": {}})
@@ -109,7 +113,7 @@ def test_a_read_only_webdav_share_leaves_nothing_in_zotero(tmp_path, monkeypatch
     z = client(tmp_path)
     server = Server(z, webdav_writable=False)
     monkeypatch.setattr(zotero.requests, "request", server)
-    with pytest.raises(zotero.ZoteroError, match="WebDAV"):
+    with pytest.raises(zotero.ZoteroError, match=r"WebDAV.*HTTP 405.*作成"):    # サーバーの答えをそのまま示す
         z.attach_text("P", "x_ocr.md", OCR_TEXT)
     assert not server.items and not [c for c in server.calls if "api.zotero.org" in c[1]]
 

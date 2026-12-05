@@ -1221,8 +1221,10 @@ MESSAGES = {
     "Added the recognised text to Zotero as {file} (`priorwork zotero <survey> --undo` removes it)":
         "文字認識した本文を {file} として Zotero に足した（`priorwork zotero <サーベイ> --undo` で消せる）",
     "Cannot upload the file (HTTP {status}): {detail}": "ファイルを置けない（HTTP {status}）: {detail}",
-    "Cannot write {file} (HTTP {status}). To keep the recognised text in Zotero, the WebDAV share must be writable":
-        "{file} を書けない（HTTP {status}）。文字認識した本文を Zotero に残すには、WebDAV の共有が書き込めること",
+    "Cannot write {file} ({reason}). To keep the recognised text in Zotero, the WebDAV account must be able to "
+    "create files in the share (in Nextcloud, share it with Create and Edit)":
+        "{file} を書けない（{reason}）。文字認識した本文を Zotero に残すには、WebDAV のアカウントが共有にファイルを"
+        "作れること（Nextcloud なら、共有に「作成」と「編集」の権限を付ける）",
     "Could not add the recognised text to Zotero: {error}": "文字認識した本文を Zotero に足せなかった: {error}",
     "Text recognised (OCR) by Priorwork with {tool} from {source}. Pages are marked `=== page N ===`":
         "Priorwork が {tool} で {source} から文字認識（OCR）した本文。ページは `=== page N ===` で区切る",
