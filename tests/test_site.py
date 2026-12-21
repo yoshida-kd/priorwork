@@ -77,7 +77,7 @@ def test_every_link_between_the_pages_resolves(tmp_path):
     subprocess.run(["sh", str(REPO / "site" / "build.sh"), str(tmp_path)], check=True)
     base = "https://yoshida-kd.github.io/priorwork/"
     for page in tmp_path.rglob("index.html"):
-        for href in re.findall(r'href="([^"]+)"', page.read_text(encoding="utf-8")):
+        for href in re.findall(r'href="([^"?]+)', page.read_text(encoding="utf-8")):   # ?v=… は除く
             if href.startswith(base):
                 target, anchor = (tmp_path / href[len(base):].split("#")[0]), href.partition("#")[2]
             elif href.startswith(("http", "mailto:")) or href.startswith("#"):

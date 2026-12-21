@@ -29,7 +29,7 @@ def test_update_writes_where_the_value_is_in_effect(tmp_path):
         assert shared.stat().st_mode & 0o777 == 0o600
     items = {i["key"]: i for i in settings.status(tmp_path)["items"]}
     assert items["SEMANTIC_SCHOLAR_API_KEY"] == {"key": "SEMANTIC_SCHOLAR_API_KEY", "secret": True, "set": True,
-                                                 "value": "", "source": "workspace"}
+                                                 "value": "", "source": "workspace", "choices": None}
     assert items["OPENALEX_MAILTO"]["value"] == "me@example.com" and items["OPENALEX_MAILTO"]["source"] == "machine"
     assert not items["ZOTERO_API_KEY"]["set"] and items["ZOTERO_API_KEY"]["source"] == ""
 

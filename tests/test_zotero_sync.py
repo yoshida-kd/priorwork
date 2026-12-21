@@ -23,8 +23,8 @@ class FakeLibrary:
         self.version += 1
         self.items[key] = (self.version, {"key": key, **data})
 
-    def paper(self, key, title, doi="", collections=()):
-        self.add(key, itemType="journalArticle", title=title, DOI=doi, collections=list(collections))
+    def paper(self, key, title, doi="", collections=(), year=""):
+        self.add(key, itemType="journalArticle", title=title, DOI=doi, collections=list(collections), date=year)
 
     def pdf(self, key, parent):
         self.add(key, itemType="attachment", parentItem=parent, contentType="application/pdf", filename=f"{key}.pdf",
@@ -127,3 +127,17 @@ def test_a_duplicate_with_a_pdf_is_preferred(tmp_path, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "3 件" in err and "XJEK6YT7" in err and "重複アイテム" in err
     assert z.status(record)["pdfs"] == 1 and not capsys.readouterr().err   # 一覧の照合では知らせない
+
+
+def test_the_same_paper_under_another_doi_is_found(tmp_path, monkeypatch):
+    """JSTOR 版（10.2307/…）で入れた論文も、題名と年が同じなら同じ論文（priorwork2026 の Hatch 1993）。"""
+    lib = FakeLibrary()
+    title = "The Dynamics of Organizational Culture"
+    lib.paper("JSTOR", title, doi="10.2307/258594", year="1993")
+    lib.paper("PRE", title, doi="10.31235/osf.io/abcde", year="1993")     # プレプリントは別の版
+    lib.paper("LATER", title, doi="10.1/other", year="2005")              # 年の違う同じ題名は別の論文
+    z = client(tmp_path, monkeypatch, lib)
+    record = {"doi": "10.5465/amr.1993.9402210154", "title": title, "year": 1993}
+    assert [i["key"] for i in z.find_items(record)] == ["JSTOR"]
+    assert z.status(record)["registered"]
+    assert not z.find_items({**record, "year": None})                    # 年が分からなければ決めない

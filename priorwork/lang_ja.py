@@ -1044,7 +1044,47 @@ MESSAGES = {
     "out of the collection": "コレクションから外す",
     "item already in the library": "ライブラリにあるアイテム",
     "to the Zotero trash, unless changed in Zotero since": "Zotero のごみ箱へ（その後 Zotero で手が入っていれば残す）",
-    "with --add or --undo: show what would be done, and do nothing": "--add・--undo と一緒に: することを示すだけで、書き込まない",
+    "with --add, --undo or --tidy-keys: show what would be done, and do nothing":
+        "--add・--undo・--tidy-keys と一緒に: することを示すだけで、書き込まない",
+    "drop the letter (smith2009a) from citation keys whose key without it no item uses any more, as merging duplicates "
+    "leaves them (only with ZOTERO_WRITE=1; --undo puts them back)":
+        "重複の統合で残った、引用キーの末尾の文字（smith2009a）を、文字の無いキーをどのアイテムも使っていなければ外す"
+        "（ZOTERO_WRITE=1 のときだけ。--undo で戻す）",
+    "  zotero --tidy-keys [--dry-run]    drop the letter left on citation keys after merging duplicates (--undo puts them back)":
+        "  zotero --tidy-keys [--dry-run]    重複の統合で引用キーに残った末尾の文字を外す（--undo で戻す）",
+    "Priorwork may not write to Zotero. To let it change the citation keys, set ZOTERO_WRITE=1 in .env (on the "
+    "settings page) and give the API key write access":
+        "Priorwork は Zotero に書き込めません。引用キーを書き換えるには、.env（設定のページ）で ZOTERO_WRITE=1 にし、"
+        "API キーに書き込みの権限を付けてください",
+    "The new items have no PDF: save each again from its web page with the Zotero Connector (data and PDF) and merge "
+    "the duplicates in Zotero, then `priorwork zotero --tidy-keys` drops the letter merging leaves on the citation key":
+        "新しく作ったアイテムに PDF はありません。ウェブのページから Zotero Connector で取り込み直し（書誌と PDF）、"
+        "Zotero で重複を統合してから、`priorwork zotero --tidy-keys` で統合が引用キーに残した文字を外せます",
+    "--all cannot be used with --pdf or --ocr; give the paper number": "--all は --pdf・--ocr と一緒には使えません。論文の番号を指定してください",
+    "Full texts: {got} fetched, {failed} not found, {have} already there": "本文: {got} 本を取得、{failed} 本は見つからず、{have} 本は取得済み",
+    "Give the paper number, or --all for every included paper without a full text":
+        "論文の番号を指定してください（本文の無い採用論文すべてなら --all）",
+    "fetch the full texts of every included paper without one (again for those not found before)":
+        "本文の無い採用論文すべての本文を取る（前に見つからなかったものも取り直す）",
+    "got it: {source}": "取得: {source}",
+    "in parallel: up to {workers} subagents at once, {batch} papers each (skill priorwork-extract); fetch the full texts first":
+        "並列で: 同時に {workers} 個までのサブエージェントに {batch} 本ずつ（スキル priorwork-extract）。先に本文をまとめて取る",
+    "not found: {reason}": "見つからず: {reason}",
+    "{key} is one of: {choices}": "{key} は次のどれか: {choices}",
+    "Nothing to undo: Priorwork has not changed any citation key": "戻すものはありません: Priorwork は引用キーを書き換えていません",
+    "No citation key to tidy: every key with a letter at the end still needs it":
+        "直す引用キーはありません: 末尾に文字の付いたキーは、どれもその文字が要るものです",
+    "Would put back {n|# citation key|# citation keys} (nothing written yet):":
+        "{n} 件の引用キーを元に戻します（まだ何も書いていません）:",
+    "Would drop the letter from {n|# citation key|# citation keys} whose key without it is free (nothing written yet):":
+        "文字の無いキーが空いている {n} 件の引用キーから、末尾の文字を外します（まだ何も書いていません）:",
+    "Put back {n|# citation key|# citation keys}:": "{n} 件の引用キーを元に戻しました:",
+    "Changed {n|# citation key|# citation keys}:": "{n} 件の引用キーを書き換えました:",
+    "Recorded in {path} (manuscripts that cite the old keys need them changed too; `priorwork zotero --tidy-keys "
+    "--undo` puts them back)":
+        "{path} に記録しました（古いキーで引用している原稿は、そちらも直す必要があります。"
+        "`priorwork zotero --tidy-keys --undo` で元に戻せます）",
+    "the citation key is now {key} in Zotero; left as it is": "Zotero で引用キーが {key} に変わっているので、触っていません",
     "may add the included papers to the survey's collection (ZOTERO_WRITE=1)":
         "採用論文をサーベイのコレクションに入れてよい（ZOTERO_WRITE=1）",
     "Zotero writing": "Zotero への書き込み",

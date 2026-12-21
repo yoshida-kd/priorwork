@@ -5,6 +5,7 @@
 """
 
 import argparse
+from contextlib import nullcontext
 import json
 import os
 import re
@@ -28,7 +29,7 @@ from .snowball import snowball
 from .survey import (
     CANDIDATE, DEFAULT_DEPTH, DEPTHS, DISCIPLINES, EVIDENCE_KEYS, EXCLUDED, INCLUDED, MAYBE, MODES, PURPOSES,
     SCOPE_KEYS, SEARCH_FIELDS, STATUSES, Survey,
-    SurveyError, author_short, off_field, sanitize_slug, evidence_key, evidence_label, now_iso, status_label, status_trail,
+    SurveyError, author_short, survey_lock, off_field, sanitize_slug, evidence_key, evidence_label, now_iso, status_label, status_trail,
     study_design,
 )
 from . import octavo, worktree
@@ -82,6 +83,7 @@ USAGE_LINES = [
     "  zotero [SURVEY]            check the Zotero link / which included papers are in Zotero",
     "  zotero SURVEY --collection NAME   link a Zotero collection (--import registers its papers, --dois lists the DOIs to add)",
     "  zotero SURVEY --add [--dry-run]   add the included papers to the linked collection (only with ZOTERO_WRITE=1; --undo takes it back)",
+    "  zotero --tidy-keys [--dry-run]    drop the letter left on citation keys after merging duplicates (--undo puts them back)",
     "",
     "Finding literature",
     "  search QUERY [--into SURVEY]   search (--into registers the results as candidates)",
@@ -394,7 +396,14 @@ def next_steps(s: Survey, zotero_missing: List[Dict[str, Any]], zotero_pending: 
         text = (t("Fill in {n|# card|# cards} from the abstracts ({numbers}); \"abstract only\" is fine",
                   n=len(unfilled), numbers=numbers) if s.depth == "quick"
                 else t("Fill in {n|# card|# cards} from the full texts ({numbers})", n=len(unfilled), numbers=numbers))
-        step("fill", text, ["fulltext", s.name, str(unfilled[0]["number"])])
+        cards = settings.card_settings()
+        if cards["workers"] > 1 and s.depth != "quick":
+            text += " — " + t("in parallel: up to {workers} subagents at once, {batch} papers each (skill "
+                              "priorwork-extract); fetch the full texts first", **cards)
+            missing = [e for e in unfilled if not e.get("fulltext")]
+            step("fill", text, ["fulltext", s.name, "--all"] if missing else ["fulltext", s.name, str(unfilled[0]["number"])])
+        else:
+            step("fill", text, ["fulltext", s.name, str(unfilled[0]["number"])])
     if s.purpose == "advice" and c[INCLUDED]:
         step("advice", t("Write the advice on the manuscript (missing literature, the direction of its citations, "
                          "the argument)"), ["check", s.name])
@@ -473,7 +482,7 @@ def cmd_status(args, client):
     steps = next_steps(s, zotero_missing, pending)
     if args.json:
         return dump_json({**survey_summary(s), "scope": s.data["scope"],
-                          "unfilled": [e["number"] for e in s.unfilled()],
+                          "unfilled": [e["number"] for e in s.unfilled()], "cards": settings.card_settings(),
                           "zotero_missing": [e["number"] for e in zotero_missing],
                           "zotero_write": write_allowed(), "zotero_written": len(s.zotero_written),
                           "written_by": s.written_by, "audits": s.audits, "octavo": s.octavo,
@@ -1271,35 +1280,84 @@ def read_fulltext(s: Survey, entry: Dict[str, Any], args):
         print(t("Not found: {pattern}", pattern=args.grep))
 
 
+def _fetch_entry(s: Survey, entry: Dict[str, Any], client, args, z: Optional[ZoteroClient]) -> Dict[str, Any]:
+    """一本の本文を取る（状態ファイルには書かない）。同じワークスペースのほかのサーベイが取ったものは使い回す。"""
+    reused = None if (args.pdf or args.refresh or args.ocr or fulltext_file(entry)) else reusable_fulltext(s, entry)
+    if reused:
+        print("[Notice] " + t("Using the full text that {survey} already fetched (`--refresh` fetches it again)",
+                              survey=reused[0]), file=sys.stderr)
+        return dict(reused[1])
+    return fetch_fulltext(entry, client, pdf_path=args.pdf, zotero=z, ocr=args.ocr)
+
+
+def _store_fulltext(name: str, number: int, info: Optional[Dict[str, Any]] = None,
+                    error: Optional[Exception] = None) -> Optional[Dict[str, Any]]:
+    """取った本文（または取れなかったこと）を、鍵を掛けて読み直した状態ファイルに書く。取るのは鍵の外で
+    （時間がかかる）、書くのは鍵の中で行うので、その間にほかのエージェントがカードを書いても消えない。"""
+    with survey_lock(name):
+        s = Survey.load(name)
+        entry = s.get(number)
+        if error is not None:   # 「試して取れなかった」を残す（check が「試していない」と区別する）
+            entry["fulltext_failed"] = {"at": now_iso(), "reason": str(error).splitlines()[0]}
+            s.save()
+            return None
+        zocr = info.pop("zotero_ocr", None)
+        if zocr and zocr.get("error"):
+            info["zotero_attachment_error"] = zocr["error"]
+        elif zocr:     # Zotero に足した OCR の本文の添付は、ほかの書き込みと同じく記録して --undo で戻せるようにする
+            s.set_zotero_written([*s.zotero_written, {"number": number, "key": zocr["key"], "action": "ocr",
+                                                      "collection": "", "version": zocr["version"], "at": now_iso(),
+                                                      "filename": zocr["filename"]}])
+            info["zotero_attachment"] = zocr["key"]
+        entry["fulltext"] = info
+        entry.pop("fulltext_failed", None)
+        s.save()
+        return info
+
+
+def fulltext_all(s: Survey, client, args):
+    """本文の無い採用論文（前に取れなかったものも。PDF が後から Zotero に入ることがある）の本文をまとめて取る。
+    一本ごとに書くので、途中で止まっても取った分は残る。"""
+    if args.pdf or args.ocr:
+        raise SurveyError(t("--all cannot be used with --pdf or --ocr; give the paper number"))
+    targets = [e for e in s.by_status(INCLUDED) if args.refresh or not e.get("fulltext")]
+    z = ZoteroClient.from_env()
+    fetched, failed = [], []
+    for i, entry in enumerate(targets, 1):
+        try:
+            info = _store_fulltext(s.name, entry["number"], _fetch_entry(s, entry, client, args, z))
+            fetched.append({"number": entry["number"], "source": info["source"], "pages": info["pages"]})
+            line = t("got it: {source}", source=info["source"])
+        except FulltextError as e:
+            _store_fulltext(s.name, entry["number"], error=e)
+            failed.append({"number": entry["number"], "reason": str(e).splitlines()[0]})
+            line = t("not found: {reason}", reason=failed[-1]["reason"])
+        if not args.json:
+            print(f"[{i}/{len(targets)}] #{entry['number']} {line}", flush=True)
+    have = sum(1 for e in s.by_status(INCLUDED) if e.get("fulltext")) - sum(
+        1 for e in targets if e.get("fulltext"))   # 前から持っていた分
+    if args.json:
+        return dump_json({"fetched": fetched, "failed": failed, "already": have})
+    print(t("Full texts: {got} fetched, {failed} not found, {have} already there", got=len(fetched),
+            failed=len(failed), have=have))
+
+
 def cmd_fulltext(args, client):
     s = Survey.load(args.survey)
+    if args.all:
+        return fulltext_all(s, client, args)
+    if args.number is None:
+        raise SurveyError(t("Give the paper number, or --all for every included paper without a full text"))
     entry = s.get(args.number)
     if args.outline or args.pages or args.grep or args.references:
         return read_fulltext(s, entry, args)
-    reused = None if (args.pdf or args.refresh or args.ocr or fulltext_file(entry)) else reusable_fulltext(s, entry)
     try:
-        if reused:
-            info = reused[1]
-            print("[Notice] " + t("Using the full text that {survey} already fetched (`--refresh` fetches it again)",
-                                  survey=reused[0]), file=sys.stderr)
-        else:
-            info = fetch_fulltext(entry, client, pdf_path=args.pdf, zotero=ZoteroClient.from_env(), ocr=args.ocr)
+        info = _fetch_entry(s, entry, client, args, ZoteroClient.from_env())
     except FulltextError as e:
-        # 「試して取れなかった」を残す（check が「試していない」と区別する）
-        entry["fulltext_failed"] = {"at": now_iso(), "reason": str(e).splitlines()[0]}
-        s.save()
+        _store_fulltext(s.name, entry["number"], error=e)
         raise
-    zocr = info.pop("zotero_ocr", None)
-    if zocr and zocr.get("error"):
-        info["zotero_attachment_error"] = zocr["error"]
-    elif zocr:     # Zotero に足した OCR の本文の添付は、ほかの書き込みと同じく記録して --undo で戻せるようにする
-        s.set_zotero_written([*s.zotero_written, {"number": entry["number"], "key": zocr["key"], "action": "ocr",
-                                                  "collection": "", "version": zocr["version"], "at": now_iso(),
-                                                  "filename": zocr["filename"]}])
-        info["zotero_attachment"] = zocr["key"]
+    info = _store_fulltext(s.name, entry["number"], info)
     entry["fulltext"] = info
-    entry.pop("fulltext_failed", None)
-    s.save()
     if args.json:
         return dump_json({"number": entry["number"], **info})
     print(f"#{entry['number']} {entry['record']['title']}")
@@ -1455,6 +1513,68 @@ def print_written(written: List[Dict[str, Any]], coll: Dict[str, str], add: bool
     print()
 
 
+def keys_log_path() -> Path:
+    """`zotero --tidy-keys` で書き換えた引用キーの履歴（取り消しと、原稿の引用を直す Octavo のため。Git に入れる）。
+    {"renamed": [{key, title, old, new, at[, undo]}]}。--undo で戻したものは、逆向きの組に undo: true を付けて足す。"""
+    return meta_dir(ROOT) / "zotero-keys.json"
+
+
+def zotero_tidy_keys(z: ZoteroClient, dry_run: bool, undo: bool) -> Dict[str, Any]:
+    """要らない文字の付いた引用キー（smith2009a）を文字の無いキーに戻す。undo なら記録にあるものを元に戻す。"""
+    path = keys_log_path()
+    try:
+        log = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        log = {"renamed": []}
+    if undo:   # 記録は書き換えた順の履歴。戻したものは逆向きの組（undo: true）を後ろに足してある
+        applied: List[Dict[str, Any]] = []
+        for r in log["renamed"]:
+            if r.get("undo"):
+                applied = [a for a in applied if (a["key"], a["new"], a["old"]) != (r["key"], r["old"], r["new"])]
+            else:
+                applied.append(r)
+        plan = [{k: r[k] for k in ("key", "title", "old", "new")} for r in reversed(applied)]
+    else:
+        plan = z.plan_tidy_keys()
+    if dry_run or not plan:
+        return {"undo": undo, "dry_run": dry_run, "keys": plan, "log": str(path)}
+    if not z.write:
+        raise ZoteroError(t("Priorwork may not write to Zotero. To let it change the citation keys, set ZOTERO_WRITE=1 "
+                            "in .env (on the settings page) and give the API key write access"))
+    z.check_write_access()
+    result = z.set_keys(plan, undo=undo)
+    done = [{k: r[k] for k in ("key", "title", "old", "new")} for r in result if r["done"]]
+    at = now_iso()
+    # Octavo の `bib rekey` がこの履歴を前から順に読み、原稿の引用を同じように書き換える（戻す）
+    log["renamed"] += [dict(r, old=r["new"], new=r["old"], at=at, undo=True) if undo else dict(r, at=at) for r in done]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(log, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return {"undo": undo, "dry_run": False, "keys": result, "log": str(path)}
+
+
+def print_tidy_keys(res: Dict[str, Any]):
+    keys, undo = res["keys"], res["undo"]
+    if not keys:
+        print((t("Nothing to undo: Priorwork has not changed any citation key") if undo
+               else t("No citation key to tidy: every key with a letter at the end still needs it")) + "\n")
+        return
+    if res["dry_run"]:
+        print((t("Would put back {n|# citation key|# citation keys} (nothing written yet):", n=len(keys)) if undo
+               else t("Would drop the letter from {n|# citation key|# citation keys} whose key without it is free "
+                      "(nothing written yet):", n=len(keys))))
+    else:
+        print(t("Put back {n|# citation key|# citation keys}:", n=sum(1 for k in keys if k["done"])) if undo
+              else t("Changed {n|# citation key|# citation keys}:", n=sum(1 for k in keys if k["done"])))
+    for k in keys:
+        a, b = (k["new"], k["old"]) if undo else (k["old"], k["new"])
+        fail = "" if res["dry_run"] or k.get("done") else "  " + t("failed: {error}", error=k.get("error", ""))
+        print(f"  {a} → {b}{fail} | {k['title'][:70]}")
+    print()
+    if not res["dry_run"]:
+        print(t("Recorded in {path} (manuscripts that cite the old keys need them changed too; "
+                "`priorwork zotero --tidy-keys --undo` puts them back)", path=res["log"]) + "\n")
+
+
 def cmd_zotero(args, client):
     z = ZoteroClient.from_env()
     if z is None and args.survey and args.dois and not (args.collection or args.import_collection or args.json):
@@ -1468,6 +1588,12 @@ def cmd_zotero(args, client):
     if z is None:
         sys.exit(t("Error: {message}", message=t("Zotero is not set up. Set ZOTERO_API_KEY and ZOTERO_USER_ID in .env")))
     index = z.sync(force=args.refresh)
+
+    if args.tidy_keys:
+        res = zotero_tidy_keys(z, args.dry_run, args.undo is not None)
+        if args.json:
+            return dump_json(res)
+        return print_tidy_keys(res)
 
     if args.collections:
         cols = z.collections()
@@ -1562,6 +1688,10 @@ def cmd_zotero(args, client):
 
     if args.add or args.undo is not None:
         print_written(written, coll, bool(args.add), args.dry_run)
+        if args.add and not args.dry_run and any(w.get("done") and w["action"] == "create" for w in written):
+            print(t("The new items have no PDF: save each again from its web page with the Zotero Connector (data and "
+                    "PDF) and merge the duplicates in Zotero, then `priorwork zotero --tidy-keys` drops the letter "
+                    "merging leaves on the citation key") + "\n")
     if imported or no_doi:
         print(t("Imported from the Zotero collection: {n|# paper|# papers} ({new} new)", n=len(imported),
                 new=sum(1 for _, n in imported if n)))
@@ -2015,7 +2145,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("fulltext", parents=[common, as_json], help=t("get the full text"))
     p.add_argument("survey")
-    p.add_argument("number", type=int, help=t("the paper number"))
+    p.add_argument("number", type=int, nargs="?", help=t("the paper number"))
+    p.add_argument("--all", action="store_true",
+                   help=t("fetch the full texts of every included paper without one (again for those not found before)"))
     p.add_argument("--pdf", help=t("the path of the PDF"))
     p.add_argument("--refresh", action="store_true",
                    help=t("fetch it again, even when another survey in the workspace already has it"))
@@ -2048,7 +2180,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--also", action="append", metavar="COLLECTION",
                    help=t("with --add: also add them to this collection, such as the one an Octavo project pulls from "
                           "(repeat for several; the survey stays linked to its own)"))
-    p.add_argument("--dry-run", action="store_true", help=t("with --add or --undo: show what would be done, and do nothing"))
+    p.add_argument("--tidy-keys", action="store_true",
+                   help=t("drop the letter (smith2009a) from citation keys whose key without it no item uses any more, "
+                          "as merging duplicates leaves them (only with ZOTERO_WRITE=1; --undo puts them back)"))
+    p.add_argument("--dry-run", action="store_true",
+                   help=t("with --add, --undo or --tidy-keys: show what would be done, and do nothing"))
     p.add_argument("--status", nargs="+", choices=list(STATUSES), help=t("which papers (default: included only)"))
     p.add_argument("--refresh", action="store_true", help=t("reload the whole library instead of the changes"))
 
@@ -2145,12 +2281,29 @@ HANDLERS = {
 }
 
 
+# 鍵を掛けずに動かす命令（読むだけか、fulltext のように自分で書く間だけ鍵を掛けるもの）
+UNLOCKED = {"status", "read", "docs", "fulltext", "list", "get", "citations", "references", "journal", "doctor"}
+
+
+def command_lock(args):
+    """サーベイを書き換える命令は、そのサーベイの鍵を掛けて動かす（並列でカードを書くときなど、同時に書いても
+    壊さない）。名前の解決に失敗したら鍵を掛けず、命令の側で誤りを出す。"""
+    name = None if args.command in UNLOCKED else (getattr(args, "survey", None) or getattr(args, "into", None))
+    if not name:
+        return nullcontext()
+    try:
+        return survey_lock(Survey.load(name).name)
+    except SurveyError:
+        return nullcontext()
+
+
 def main(argv: Optional[List[str]] = None):
     args = build_parser().parse_args(argv)
     args.argv = list(sys.argv[1:] if argv is None else argv)
     client = LiteratureClient(use_cache=not args.no_cache)
     try:
-        HANDLERS[args.command](args, client)
+        with command_lock(args):
+            HANDLERS[args.command](args, client)
     except SurveyError as e:
         ref = getattr(args, "survey", None) or getattr(args, "into", None)
         branches = [b for b in scaffold.survey_branches(ROOT) if ref and ref in b] if ref else []

@@ -20,6 +20,18 @@ Either way, write only what the abstract or full text says, and always update th
 
 In a survey made from a manuscript (`priorwork-manuscript`), the papers the draft cites must be "full text checked" at any depth (`check` gives a WARN otherwise).
 
+## In parallel (when the settings say so)
+
+`./priorwork status <survey> --json` gives `"cards": {"workers", "model", "batch"}`. With `workers` 1 (the default), fill in the cards yourself, one after another, as below. With 2 or more, and if you can start subagents, hand the cards to them. The user may also say so for this time ("in parallel" / "one by one"), which wins over the setting.
+
+1. Fetch the full texts first, all at once: `./priorwork fulltext <survey> --all`. It skips those already fetched and tries again those not found before, so run it again after the user adds PDFs.
+2. Split the unfilled papers (`"unfilled"` in the status) into groups of `batch` papers. Run at most `workers` subagents at a time, one group each, with the model `model` names (`same`: yours).
+3. Tell each subagent: the survey's name, its topic and scope (`./priorwork scope <survey>`), the numbers of its papers, to follow this skill's "By depth" and steps 2–3 (read the saved full text by parts with `--outline`, `--pages`, `--grep`; do not fetch it again), and **not to write anything**: it returns, for each paper, the values for `./priorwork card <survey> <number> --set …` (and those without a full text).
+4. Write each group's cards yourself with `card --set` **as soon as it comes back**, then hand out the next group. The cards are saved as you go, so if the work stops (the usage limit, say), only the groups still out are lost: "carry on" starts again from the unfilled ones.
+5. At the end, run `render` and `check`, fix what it finds, and read a few cards from each subagent against the full text, to keep the wording and the level of detail the same across cards.
+
+Before you start (at the stop before the cards in standard mode, or in your first message), say how many papers and groups there are, and that the work runs in parallel. Parallel work uses the usage limit faster.
+
 ## Steps (one paper at a time, until every included paper is done)
 
 1. See which papers are unfilled. If a Zotero collection is linked, start with the papers that have a PDF there.

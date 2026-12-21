@@ -72,7 +72,7 @@ After `priorwork-check` and the export, say briefly (refer to papers as Author (
 - the number of queries, candidates and included papers, and the main reasons for exclusion
 - what in the scope (question, period, criteria, depth) you decided yourself because the request did not say
 - the WARNs left and why it is a "Draft" (if it is)
-- how many included papers are not in Zotero yet (show the DOIs from `./priorwork zotero <survey> --dois` as they are; do not drop papers whose full text you could get yourself). If you added them with `--add`: which items were made new and which were already in the library, and that the user should get the PDFs in Zotero
+- how many included papers are not in Zotero yet (show the DOIs from `./priorwork zotero <survey> --dois` as they are; do not drop papers whose full text you could get yourself). If you added them with `--add`: which items were made new and which were already in the library, and that the user should get the PDFs in Zotero (for a new item: save it again from its web page with the Zotero Connector and merge the duplicates; the citation keys can be tidied afterwards)
 - how to view the report (AGENTS.md, "Showing the report")
 - that decisions and cards corrected in the sidebar will be followed in the next round
 

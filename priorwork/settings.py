@@ -35,7 +35,11 @@ ITEMS = [
     ("ZOTERO_WEBDAV_PASSWORD", True),
     ("PRIORWORK_AI_URL", False),
     ("PRIORWORK_AI_MODEL", False),
+    ("PRIORWORK_CARD_WORKERS", False),
+    ("PRIORWORK_CARD_MODEL", False),
 ]
+# 選んで決める設定（設定のページでは選択肢で見せる）。空は既定（1 本ずつ・同じモデル）
+CHOICES = {"PRIORWORK_CARD_WORKERS": ["1", "2", "3", "4"], "PRIORWORK_CARD_MODEL": ["same", "sonnet"]}
 SECRETS = {k for k, secret in ITEMS if secret}
 # マシンの設定に置くもの（ZOTERO_WRITE はサーベイごとに決めるので、ワークスペースの .env だけ）
 MACHINE = {k for k, _ in ITEMS if machine.file_key(k) in machine.KEYS}
@@ -90,7 +94,7 @@ def status(root: Path) -> Dict[str, Any]:
         mv = shared.get(machine.file_key(k), "") if k in MACHINE else ""
         value, source = (ws, "workspace") if ws else ((mv, "machine") if mv else ("", ""))
         items.append({"key": k, "secret": secret, "set": bool(value), "value": "" if secret else value,
-                      "source": source})
+                      "source": source, "choices": CHOICES.get(k)})
     lst = ssci.get_ssci_list()
     scie = ssci.get_scie_list()
     return {"env": str(env_path(root)), "exists": env_path(root).is_file(), "items": items,
@@ -116,6 +120,8 @@ def update(root: Path, values: Dict[str, Optional[str]]) -> List[str]:
         value = value.strip()
         if "\n" in value or "\r" in value:
             raise SettingsError(t("A value must be on one line: {key}", key=key))
+        if value and key in CHOICES and value not in CHOICES[key]:
+            raise SettingsError(t("{key} is one of: {choices}", key=key, choices=", ".join(CHOICES[key])))
         fk = machine.file_key(key)
         if key not in MACHINE or env.get(key):
             if env.get(key, "") != value:
@@ -210,3 +216,16 @@ def _import_list(root: Path, src: Path, name: str) -> Dict[str, Any]:
         shutil.copyfile(src, dest)
     ssci._list_cache = ssci._scie_cache = None   # このプロセスでも新しいリストを使う
     return {"file": dest.name, "journals": len(lst.titles)}
+
+
+def card_settings() -> Dict[str, Any]:
+    """カードの記入の進め方（PRIORWORK_CARD_WORKERS・PRIORWORK_CARD_MODEL。ワークスペースの .env）。
+    workers が 2 以上なら、エージェントはサブエージェントに並列で書かせる（スキル priorwork-extract）。"""
+    raw = os.environ.get("PRIORWORK_CARD_WORKERS", "").strip()
+    workers = int(raw) if raw in CHOICES["PRIORWORK_CARD_WORKERS"] else 1
+    model = os.environ.get("PRIORWORK_CARD_MODEL", "").strip().lower()
+    return {"workers": workers, "model": model if model in CHOICES["PRIORWORK_CARD_MODEL"] else "same",
+            "batch": CARD_BATCH}
+
+
+CARD_BATCH = 5   # 並列のとき、サブエージェント一つに渡す論文の数（上限で止まっても失うのはこの分だけ）

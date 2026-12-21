@@ -3,6 +3,30 @@
 Priorwork's command-line tool (`priorwork` on PyPI) and this extension are
 released together, under one version number.
 
+## 0.2.7
+
+- **A paper in Zotero under another DOI is found.** An item with the same title and year (within a
+  year) counts as the same paper even when its DOI differs, such as a JSTOR DOI (10.2307/…) for a
+  paper the survey has under the publisher's DOI. A preprint or working-paper DOI still counts as
+  another version.
+- **Cards can be filled in in parallel.** On the settings page, under "Filling in the cards", let the
+  agent hand the papers, 5 at a time, to up to 4 subagents at once (and choose their model: the
+  agent's own, or Sonnet). Default: one paper after another, as before. Cards are written as each
+  group comes back, so a run stopped by the usage limit goes on with the empty ones. Commands that
+  change a survey now lock it, so writers wait for each other.
+- **`priorwork fulltext SURVEY --all`** fetches the full texts of every included paper without one,
+  and tries again those not found before.
+- **`priorwork zotero --tidy-keys` puts citation keys back in order.** When a paper Priorwork added
+  comes in again through the Zotero Connector and the two are merged, the item kept carries
+  `smith2009a` though `smith2009` is free. The command drops such letters (`--dry-run` shows them
+  first; needs `ZOTERO_WRITE=1`), records old and new keys in `.priorwork/zotero-keys.json` for
+  manuscripts that cite them, and `--undo` puts them back.
+- **Getting the PDFs of the items Priorwork made.** `zotero --add`, the agent and the guide describe
+  saving each again from its web page with the Zotero Connector and merging the duplicates, then
+  tidying the citation keys.
+- **The icon has transparent corners.** The Marketplace page and the website showed white
+  bits outside the rounded square.
+
 ## 0.2.6
 
 - **The recognised text can now be attached to Zotero through WebDAV.** The new attachment item

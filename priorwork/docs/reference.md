@@ -311,6 +311,7 @@ Never call a 🟡 (guessed) journal "in the SSCI": only ✅ is checked against t
 ./priorwork fulltext SURVEY 3 --pages 5-9          # these pages only
 ./priorwork fulltext SURVEY 3 --grep "N =|Table 3" # lines with these words (a regular expression), with pages
 ./priorwork fulltext SURVEY 3 --references         # the references section, kept apart
+./priorwork fulltext SURVEY --all                  # every included paper without a full text
 ```
 
 Looked for in this order: a PDF in the local Zotero (by DOI); a PDF found through the Zotero web
@@ -318,6 +319,15 @@ API (WebDAV or Zotero's file sync, the survey's collection first); the text Zote
 pages); an open-access PDF (every location OpenAlex knows, and `citation_pdf_url` on landing
 pages). Only the extracted text is kept, in `.priorwork/cache/fulltext/`. A failure is recorded.
 
+- **`--all`** fetches the full texts of the included papers that have none, one after another, and
+  tries again those not found before (the user may have added the PDFs to Zotero since). Each is
+  saved as it comes, so an interrupted run keeps what it got.
+- **Cards in parallel.** `status SURVEY --json` gives `"cards": {"workers", "model", "batch"}`
+  (`PRIORWORK_CARD_WORKERS`, 1–4, default 1; `PRIORWORK_CARD_MODEL`, `same` or `sonnet`; in the
+  workspace's `.env`, on the settings page under "Filling in the cards"). With 2 or more the skill
+  `priorwork-extract` fetches with `--all`, hands `batch` (5) papers to each of up to `workers`
+  subagents, which read only and return the card values, and writes each group with `card --set`
+  as it comes back. Commands that change a survey take a lock on it, so writers wait for each other.
 - **Read by parts, not the whole file** (a paper is some 20,000 tokens). The references section is
   kept apart (`<file>.refs.txt`); appendices after it stay. `--outline`, `--pages` and `--grep` read
   the saved text without fetching it again. A text saved before this is split when first read so.
@@ -456,6 +466,8 @@ checked in the full text, and the length leaves out citations in parentheses unl
 ./priorwork zotero SURVEY --add
 ./priorwork zotero SURVEY --add --also "Paper / References"   # and into another collection, such as an Octavo project's
 ./priorwork zotero SURVEY --undo
+./priorwork zotero --tidy-keys --dry-run    # citation keys left with a letter after merging duplicates
+./priorwork zotero --tidy-keys              # drop it (--undo puts them back)
 ```
 
 - Settings ([10.1](#101-this-machines-settings-and-the-workspaces)): `ZOTERO_API_KEY`, `ZOTERO_USER_ID`,
@@ -464,7 +476,8 @@ checked in the full text, and the length leaves out citations in parentheses unl
 - Reading only by default. `--add` needs `ZOTERO_WRITE=1` and a key with write access: an item
   already in the library (same DOI or title) is added to the collection, otherwise a new item is
   made; it never changes or deletes items, never touches other collections, never makes one. The only
-  other write is the OCR text of a scanned PDF, attached by `fulltext` (section 5).
+  other writes are the OCR text of a scanned PDF, attached by `fulltext` (section 5), and the
+  citation keys that `--tidy-keys` changes when the user asks.
   `--undo` takes back only what Priorwork wrote. In the standard mode show the list at the stop
   before the cards and add once the user agrees; in auto add without stopping; in manual ask.
 - Once linked, "in Zotero" means in that collection (and those under it); full texts come from
@@ -473,6 +486,14 @@ checked in the full text, and the length leaves out citations in parentheses unl
   read; `--refresh` reads all). When a paper has no PDF there, `fulltext` asks Zotero for that
   paper's attachments again. When the library has the same paper twice, the one with a PDF is used
   and a notice names both: ask the user to merge them in Zotero (Duplicate Items).
+- **Citation keys after merging.** An item made from the bibliographic data alone (as Priorwork
+  makes them) gets `smith2009`; when the same paper comes in again through the Zotero Connector it
+  gets `smith2009a`, and merging the two keeps that one.
+  `--tidy-keys` drops the letter wherever no item outside the trash uses the key without it (of
+  `smith2009a` and `smith2009b`, only the first). Run it only when the user asks, with `--dry-run`
+  first; it needs `ZOTERO_WRITE=1`. A key changed in Zotero meanwhile is left alone. The changes are
+  recorded in `.priorwork/zotero-keys.json`, a history in order (old and new key per item; `--undo` adds the reverse pair marked `"undo": true`; commit it): manuscripts that
+  cite an old key need it changed too, such as through Octavo. `--tidy-keys --undo` puts them back.
 
 ---
 
@@ -549,7 +570,8 @@ are left out of searches by default.
   of a line). Keep it private (mode 600): Priorwork warns if others can read it, and makes it so
   when it creates it. It never holds an AI key that Priorwork reads.
 - **The workspace's `.env`** wins over it, for what one workspace needs differently, and holds
-  `ZOTERO_WRITE` (a per-survey decision). The process environment wins over both. The local AI's
+  `ZOTERO_WRITE` (a per-survey decision) and `PRIORWORK_CARD_WORKERS` / `PRIORWORK_CARD_MODEL`
+  (section 5.2). The process environment wins over both. The local AI's
   names there are `PRIORWORK_AI_URL`, `PRIORWORK_AI_MODEL`, `PRIORWORK_AI_TIMEOUT` and
   `PRIORWORK_AI_ALLOW`; a bare `AI_URL` in the environment is not read.
 - `settings` (and the settings page) writes a key where its value is in effect: in `.env` if `.env`
@@ -590,6 +612,7 @@ are left out of searches by default.
 ./priorwork fix SURVEY [N] --issue-years [--dry-run]
 ./priorwork fix SURVEY N --confirm-warning TEXT --reason "..."
 ./priorwork card SURVEY N [--set KEY=VALUE ...]
+./priorwork fulltext SURVEY --all [--refresh]
 ./priorwork fulltext SURVEY N [--pdf PATH] [--refresh] [--ocr [ndlocr|ai]] | --outline | --pages N-M | --grep WORDS [--context N] | --references
 ./priorwork render SURVEY
 ./priorwork check SURVEY [--offline]
@@ -597,6 +620,7 @@ are left out of searches by default.
 ./priorwork export SURVEY [--format html|docx|md] [--with-abstracts] [--draft] [--derived NAME] [--octavo [PROJECT] [--bib PATH]]
 ./priorwork derive SURVEY [NAME --purpose "..." --length N --structure "a; b; c" [--count-citations]]
 ./priorwork zotero [SURVEY] [--collections] [--collection NAME] [--import] [--dois] [--add [--also COLLECTION] [--dry-run]] [--undo]
+./priorwork zotero --tidy-keys [--dry-run] [--undo]
 ./priorwork get <DOI>
 ./priorwork citations <DOI> [--sort cited]
 ./priorwork references <DOI> [--sort cited]

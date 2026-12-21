@@ -1,5 +1,7 @@
 """検索の件数（深さで変わる既定）・bulk のクエリの直し・Zotero のコレクション。"""
 
+import json
+
 import pytest
 
 from priorwork import cli, zotero
@@ -382,3 +384,47 @@ def test_the_client_passes_journals_as_s2_venue(monkeypatch):
     assert seen["/paper/search"]["venue"] == "Public Administration Review,Governance  An International Journal"
     c.search("x", bulk=True)
     assert seen["/paper/search/bulk"]["venue"] is None
+
+
+def test_tidy_citation_keys_left_by_merging_duplicates(ws, tmp_path, monkeypatch, capsys):  # noqa: F811
+    """重複を統合した後に残った smith2009a を、smith2009 が空いていれば戻す。書いたものは記録し、--undo で戻せる。"""
+    z = fake_zotero(tmp_path)
+    base = {"parentItem": "", "contentType": "", "linkMode": "", "filename": "", "year": "2009", "doi": "",
+            "itemType": "journalArticle", "collections": []}
+    z._index["items"] = {k: {**base, "key": k, "title": f"Paper {k}", "citationKey": ck} for k, ck in [
+        ("S1", "suzuki2009a"),               # suzuki2009 は統合でごみ箱へ → 戻す
+        ("M1", "miller2010a"), ("M2", "miller2010"),   # 文字の無いキーは使われている → そのまま
+        ("L1", "lee2011b"), ("L2", "lee2011c"),        # どちらも文字付き → 若い文字の b だけ戻す
+        ("K1", "kim"),                                 # 年の無いキーは見ない
+    ]}
+    monkeypatch.setattr(cli.ZoteroClient, "from_env", classmethod(lambda cls: z))
+    server = FakeZoteroServer(z)
+    for k, i in z._index["items"].items():
+        server.items[k]["data"]["citationKey"] = i["citationKey"]
+    monkeypatch.setattr(zotero.requests, "request", server)
+
+    plan = ws("zotero", "--tidy-keys", "--dry-run", "--json")
+    assert [(k["key"], k["old"], k["new"]) for k in plan["keys"]] == [("L1", "lee2011b", "lee2011"),
+                                                                    ("S1", "suzuki2009a", "suzuki2009")]
+    assert not server.writes()
+    with pytest.raises(SystemExit, match="ZOTERO_WRITE=1"):
+        cli.main(["zotero", "--tidy-keys"])
+
+    z.write = True
+    server.items["L1"]["data"]["citationKey"] = "lee2011x"   # Zotero で変えられたものは触らない
+    done = ws("zotero", "--tidy-keys", "--json")
+    assert [(k["key"], k["done"]) for k in done["keys"]] == [("L1", False), ("S1", True)]
+    assert server.writes() == [("PATCH", "/users/1/items/S1", {"citationKey": "suzuki2009"})]
+    log = json.loads((tmp_path / ".priorwork" / "zotero-keys.json").read_text(encoding="utf-8"))
+    assert [(r["key"], r["old"], r["new"]) for r in log["renamed"]] == [("S1", "suzuki2009a", "suzuki2009")]
+    capsys.readouterr()
+    cli.main(["zotero", "--tidy-keys", "--dry-run"])
+    assert "lee2011b → lee2011" in capsys.readouterr().out   # 一覧は書いた分を映している（S1 はもう直っている）
+
+    undone = ws("zotero", "--tidy-keys", "--undo", "--json")
+    assert [(k["key"], k["done"]) for k in undone["keys"]] == [("S1", True)]
+    assert server.items["S1"]["data"]["citationKey"] == "suzuki2009a"
+    log = json.loads((tmp_path / ".priorwork" / "zotero-keys.json").read_text(encoding="utf-8"))["renamed"]
+    assert [(r["old"], r["new"], r.get("undo", False)) for r in log] == [("suzuki2009a", "suzuki2009", False),
+                                                                          ("suzuki2009", "suzuki2009a", True)]
+    assert ws("zotero", "--tidy-keys", "--undo", "--json")["keys"] == []   # 戻したものは二度戻さない

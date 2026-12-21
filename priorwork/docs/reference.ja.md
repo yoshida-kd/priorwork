@@ -259,10 +259,13 @@ my-surveys/
 ./priorwork fulltext SURVEY 3 --pages 5-9          # このページだけ
 ./priorwork fulltext SURVEY 3 --grep "N =|Table 3" # この語（正規表現）のある行（ページ付き）
 ./priorwork fulltext SURVEY 3 --references         # 別に分けた参照文献の節
+./priorwork fulltext SURVEY --all                  # 本文の無い採用論文すべて
 ```
 
 探す順: ローカルの Zotero の PDF（DOI で照合）、Zotero のウェブ API で見つかる PDF（WebDAV か Zotero のファイル同期。サーベイのコレクションが先）、Zotero が索引した本文（ページ無し）、オープンアクセスの PDF（OpenAlex の知るすべての所在と、ランディングページの `citation_pdf_url`）。残すのは取り出した文章だけで、`.priorwork/cache/fulltext/` に置く。取れなかったことも記録する。
 
+- **`--all`** は、本文の無い採用論文の本文を順に取り、前に見つからなかったものも取り直す（その後でユーザーが PDF を Zotero に足していることがある）。1 本ごとに保存するので、途中で止まっても取った分は残る。
+- **カードを並列で書く。** `status SURVEY --json` の `"cards": {"workers", "model", "batch"}`（`PRIORWORK_CARD_WORKERS` は 1〜4、既定 1。`PRIORWORK_CARD_MODEL` は `same` か `sonnet`。ワークスペースの `.env` に置き、設定のページでは「カードの記入」）。2 以上なら、スキル `priorwork-extract` が `--all` で本文を取り、最大 `workers` 個のサブエージェントに `batch`（5）本ずつ渡す。サブエージェントは読むだけでカードの値を返し、元のエージェントが組ごとに `card --set` で書く。サーベイを書き換える命令はそのサーベイに鍵を掛けるので、書き込みどうしは互いを待つ。
 - **ファイル全体でなく、部分ごとに読む**（論文 1 本でおよそ 2 万トークン）。参照文献の節は別に分ける（`<ファイル>.refs.txt`）。その後ろの付録は残す。`--outline`・`--pages`・`--grep` は保存した本文を読み、取り直さない。これより前に保存した本文も、こうして読むときに分ける。
 - **ほかのサーベイの本文を使う。** ワークスペースのほかのサーベイに同じ論文の本文（欠けておらず WP 版でないもの）があれば、`fulltext` はそれを使う。`--refresh` で取り直す。
 - **PDF の読み取り。** Docling を入れると（`pip install "priorwork[docling]"`。PyTorch ごと入るので 1〜2 GB）、手元のレイアウトのモデルが PDF を Markdown にする: 表は表のまま、見出しに印が付き、ページのヘッダー・フッターは除かれる。CPU で 1 ページ 2〜3 秒ほどかかり、API キーは要らない。ページの区切りは pypdf と同じく `=== page N ===`。`PRIORWORK_PDF_ENGINE=pypdf|docling` で固定できる（既定は `auto`）。Docling で読めない PDF は pypdf で読む。どちらを使うかは `doctor` に出る。
@@ -362,12 +365,15 @@ my-surveys/
 ./priorwork zotero SURVEY --add
 ./priorwork zotero SURVEY --add --also "論文 / 参考文献"   # 別のコレクションにも（Octavo のプロジェクトのものなど）
 ./priorwork zotero SURVEY --undo
+./priorwork zotero --tidy-keys --dry-run    # 重複の統合で末尾に文字が残った引用キー
+./priorwork zotero --tidy-keys              # その文字を外す（--undo で戻す）
 ```
 
 - 設定（[10.1](#101-このマシンの設定とワークスペースの設定)）: `ZOTERO_API_KEY`、`ZOTERO_USER_ID`、`ZOTERO_DATA_DIR`（ローカルの Zotero）、`ZOTERO_WEBDAV_URL` / `_USER` / `_PASSWORD`（WebDAV のファイル同期）は Octavo と共有。`ZOTERO_WRITE` はワークスペースの `.env` に。
-- 既定では読むだけだ。`--add` には `ZOTERO_WRITE=1` と書き込める鍵が要る。ライブラリにある項目（同じ DOI か題）はコレクションに加え、無ければ新しく作る。項目を変えたり消したりせず、ほかのコレクションに触れず、コレクションも作らない。ほかに書くのは、スキャンした PDF の文字認識の本文を `fulltext` が添付することだけ（5 節）。`--undo` は Priorwork が書いたものだけを戻す。標準の進め方ではカードの前の停止で一覧を示し、利用者が同意してから入れる。全自動では止まらずに入れ、手動では毎回尋ねる。
+- 既定では読むだけだ。`--add` には `ZOTERO_WRITE=1` と書き込める鍵が要る。ライブラリにある項目（同じ DOI か題）はコレクションに加え、無ければ新しく作る。項目を変えたり消したりせず、ほかのコレクションに触れず、コレクションも作らない。ほかに書くのは、スキャンした PDF の文字認識の本文を `fulltext` が添付すること（5 節）と、ユーザーが頼んだときに `--tidy-keys` が引用キーを書き換えることだけ。`--undo` は Priorwork が書いたものだけを戻す。標準の進め方ではカードの前の停止で一覧を示し、利用者が同意してから入れる。全自動では止まらずに入れ、手動では毎回尋ねる。
 - 結び付けると、「Zotero にある」はそのコレクション（とその下）にあることで、本文もまずその PDF から取る。
 - ライブラリは zotero.org から読み、`.priorwork/cache/zotero/` に置く（変わった分だけ読む。`--refresh` で全部）。そこで PDF の無い論文は、`fulltext` がその論文の添付だけを Zotero に聞き直す。同じ論文がライブラリに2件あれば PDF のある方を使い、両方のキーをお知らせに出す。Zotero の「重複アイテム」で統合するようユーザーに頼む。
+- **統合の後の引用キー。** 書誌だけで作ったアイテム（Priorwork が作るものなど）には `smith2009` が付き、同じ論文を Zotero Connector で取り込み直すと `smith2009a` が付き、統合するとそちらが残る。`--tidy-keys` は、文字の無いキーをごみ箱の外のどのアイテムも使っていなければ、末尾の文字を外す（`smith2009a` と `smith2009b` があれば前の方だけ）。ユーザーが頼んだときだけ、まず `--dry-run` で示してから実行する。`ZOTERO_WRITE=1` が要る。その間に Zotero で変わったキーには触らない。書き換えは `.priorwork/zotero-keys.json` に順に記録する（アイテムごとの古いキーと新しいキー。`--undo` は逆向きの組を `"undo": true` を付けて足す。コミットする）。古いキーで引用している原稿は、そちらも直す必要がある（Octavo で直すなど）。`--tidy-keys --undo` で元に戻す。
 
 ---
 
@@ -424,7 +430,7 @@ SSCI の表示: ✅ リストで確認、🟡 約 100 誌の組み込みのリ�
 ### 10.1 このマシンの設定と、ワークスペースの設定
 
 - **このマシンの設定ファイル** `~/.config/refolio/env`（どの OS でも。Linux で `XDG_CONFIG_HOME` があれば `$XDG_CONFIG_HOME/refolio/env`。`REFOLIO_CONFIG` で別の場所を指せる）は、Priorwork・Octavo・Refolio が共有する。API キー・Zotero・手元の AI・雑誌リストの場所を、どのワークスペースにも一度で設定する。`.env` と同じ形（`KEY=value`。`#` がコメントになるのは行頭だけ）。本人だけが読めるようにする（権限 600）。ほかの人も読めれば Priorwork が警告し、作るときは 600 で作る。Priorwork が読む AI の鍵は、ここにも無い。
-- **ワークスペースの `.env`** はそれより優先され、そのワークスペースだけで変えたいものと、`ZOTERO_WRITE`（サーベイごとに決めるもの）を置く。プロセスの環境変数は、その両方より優先される。そこでの手元の AI の名前は `PRIORWORK_AI_URL`・`PRIORWORK_AI_MODEL`・`PRIORWORK_AI_TIMEOUT`・`PRIORWORK_AI_ALLOW`。接頭辞の無い `AI_URL` の環境変数は読まない。
+- **ワークスペースの `.env`** はそれより優先され、そのワークスペースだけで変えたいものと、`ZOTERO_WRITE`（サーベイごとに決めるもの）と `PRIORWORK_CARD_WORKERS`・`PRIORWORK_CARD_MODEL`（5.2）を置く。プロセスの環境変数は、その両方より優先される。そこでの手元の AI の名前は `PRIORWORK_AI_URL`・`PRIORWORK_AI_MODEL`・`PRIORWORK_AI_TIMEOUT`・`PRIORWORK_AI_ALLOW`。接頭辞の無い `AI_URL` の環境変数は読まない。
 - `settings`（と設定ページ）は、いま効いている側に書く: `.env` にそのキーの値があれば `.env` に、無ければこのマシンの設定に。`settings --move-to-machine` は `.env` のキーをこのマシンの設定に移す（そこに別の値があるキーは移さず、名前を示す）。`doctor` は、ファイルと、そこから使っているキーと、`.env` が上書きしているキーを示す。
 
 ### 10.2 再試行・キャッシュ・表示の言語
@@ -460,6 +466,7 @@ SSCI の表示: ✅ リストで確認、🟡 約 100 誌の組み込みのリ�
 ./priorwork fix SURVEY [N] --issue-years [--dry-run]
 ./priorwork fix SURVEY N --confirm-warning TEXT --reason "..."
 ./priorwork card SURVEY N [--set KEY=VALUE ...]
+./priorwork fulltext SURVEY --all [--refresh]
 ./priorwork fulltext SURVEY N [--pdf PATH] [--refresh] [--ocr [ndlocr|ai]] | --outline | --pages N-M | --grep WORDS [--context N] | --references
 ./priorwork render SURVEY
 ./priorwork check SURVEY [--offline]
@@ -467,6 +474,7 @@ SSCI の表示: ✅ リストで確認、🟡 約 100 誌の組み込みのリ�
 ./priorwork export SURVEY [--format html|docx|md] [--with-abstracts] [--draft] [--derived NAME] [--octavo [PROJECT] [--bib PATH]]
 ./priorwork derive SURVEY [NAME --purpose "..." --length N --structure "a; b; c" [--count-citations]]
 ./priorwork zotero [SURVEY] [--collections] [--collection NAME] [--import] [--dois] [--add [--also COLLECTION] [--dry-run]] [--undo]
+./priorwork zotero --tidy-keys [--dry-run] [--undo]
 ./priorwork get <DOI>
 ./priorwork citations <DOI> [--sort cited]
 ./priorwork references <DOI> [--sort cited]

@@ -32,7 +32,7 @@
 
 - **範囲を決めたところ**: `./priorwork new` で作ったら、RQ・期間・分野・採用基準・除外基準・深さと、推測で決めた点を示して止まる。ユーザーが直したら `./priorwork scope` で直してから、検索に進む。
 - **カードの記入の前**: 選別と引用の追跡が終わったら止まり、採用論文と PDF を Zotero に集めてもらう（PDF から本文で確かめたカードが増え、結果として手間が減る）。
-  - Priorwork が Zotero に書き込めるとき（次にやることが `./priorwork zotero <survey> --add --dry-run`。下の「Zotero」）: その出力（コレクションに入れるものの一覧）をそのまま示し、「Zotero のコレクション『…』に入れてよいですか」と聞く。了解を得たら `./priorwork zotero <survey> --add` で入れ、「Zotero で PDF をそろえたら『続きをやって』と言ってください」と伝える。
+  - Priorwork が Zotero に書き込めるとき（次にやることが `./priorwork zotero <survey> --add --dry-run`。下の「Zotero」）: その出力（コレクションに入れるものの一覧）をそのまま示し、「Zotero のコレクション『…』に入れてよいですか」と聞く。了解を得たら `./priorwork zotero <survey> --add` で入れ、「Zotero で PDF をそろえたら（新しく作ったアイテムは、ウェブのページから Zotero Connector で取り込み直して重複を統合。その後で引用キーを整えられます）『続きをやって』と言ってください」と伝える。
   - そうでないとき: `./priorwork zotero <survey> --dois` の DOI の一覧をそのまま示し、「Zotero で集めたいコレクションを選び、魔法の杖に貼って、PDF もそろったら『続きをやって』と言ってください」と伝える。
 
   ユーザーが続きを頼んだら `./priorwork scope <survey> --go-on` で記録し、カードの記入から再開する（`./priorwork status` の次にやることに「ここで止まってユーザーを待つ」が出ている間は、この止まる場所の前にいる）。
@@ -135,7 +135,7 @@
 
 ## Zotero
 
-Zotero に書き込むのは、ユーザーが設定で許したとき（`.env` の `ZOTERO_WRITE=1`）に `./priorwork zotero <survey> --add` を使うときだけ（許されていれば、`./priorwork fulltext` もスキャンした PDF から文字認識した本文をその論文に添付する。これも `--undo` で戻る）。それ以外は、Zotero への追加はユーザーが手作業で行う。Zotero の API を直接呼んだり、Zotero のデータのファイルを書き換えたりしない。書き込みを許す設定（`.env`）は、ユーザーが自分で変える。
+Zotero に書き込むのは、ユーザーが設定で許したとき（`.env` の `ZOTERO_WRITE=1`）に `./priorwork zotero <survey> --add` を使うときだけ（許されていれば、`./priorwork fulltext` もスキャンした PDF から文字認識した本文をその論文に添付する。これも `--undo` で戻る）。ユーザーに引用キーを整えるよう頼まれたら（Priorwork が作ったアイテムと、Zotero Connector で取り込み直した同じ論文を統合すると、キーの末尾に文字が残る。`smith2009a`）、`./priorwork zotero --tidy-keys --dry-run` を示し、了解を得てから `--dry-run` を付けずに実行する。古いキーで引用している原稿は Octavo で直す（`octavo bib rekey .priorwork/zotero-keys.json`）。それ以外は、Zotero への追加はユーザーが手作業で行う。Zotero の API を直接呼んだり、Zotero のデータのファイルを書き換えたりしない。書き込みを許す設定（`.env`）は、ユーザーが自分で変える。
 
 - **採用論文は、例外なくすべて Zotero に入れる前提**で扱う。Zotero はユーザーが論文を書くときの参考文献の管理の基盤なので、本文をオープンアクセスなどで自分で取得できた論文も、Zotero に入れる一覧から外さない。
 - Zotero に入れる一覧は、**必ず `./priorwork` の出力をそのまま使う**（`./priorwork zotero <survey> --dois`、または `--add --dry-run`）。自分で選び直したり、絞ったりしない。報告では未登録の本数を伝える（`./priorwork check` も WARN で出す）。

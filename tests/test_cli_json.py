@@ -118,7 +118,7 @@ def test_the_extension_reads_only_keys_the_cli_writes():
         "WorktreeInfo": {"name", "path", "branch"},
         "SurveySummary": {"name", "topic", "created", "version", "discipline", "depth", "mode", "lang", "report", "manuscript", "purpose",
                           "zotero_collection", "archived", "counts", "searches"},
-        "SurveyDetail": {"scope", "unfilled", "zotero_missing", "zotero_write", "zotero_written", "written_by", "audits", "octavo", "octavo_projects",
+        "SurveyDetail": {"scope", "unfilled", "cards", "zotero_missing", "zotero_write", "zotero_written", "written_by", "audits", "octavo", "octavo_projects",
                          "sync", "next"},
         "OctavoProject": {"root", "name", "bib", "bib_exists", "zotero_collections", "zotero_linked", "manuscript", "missing"},
         "Audit": {"at", "by", "note", "included"},
@@ -150,7 +150,7 @@ def test_the_extension_reads_only_keys_the_cli_writes():
         "CardField": {"key", "label", "value"},
         "EvidenceOption": {"key", "label"},
         "SettingsReport": {"env", "exists", "machine", "machine_exists", "items", "ssci", "scie"},
-        "SettingItem": {"key", "secret", "set", "value", "source"},
+        "SettingItem": {"key", "secret", "set", "value", "source", "choices"},
         "SsciListInfo": {"file", "journals"},
     }
     for name, keys in expected.items():

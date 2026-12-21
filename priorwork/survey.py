@@ -16,9 +16,10 @@ import json
 import os
 import re
 import unicodedata
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from . import i18n, ssci
 from .i18n import t, tl
@@ -263,6 +264,26 @@ def name_parts(name: str) -> Tuple[str, int, str]:
 
 
 # ---------------- State ----------------
+
+
+@contextmanager
+def survey_lock(name: str, state_dir: Optional[Path] = None) -> Iterator[None]:
+    """サーベイを書き換える間の鍵（同じワークスペースで、並列にカードを書くエージェントなどが同時に書いても、
+    状態ファイルとレポートを壊さない）。鍵のファイルは Git に入らないキャッシュの下に置く。
+    fcntl の無い環境（Windows）では鍵を掛けない。"""
+    try:
+        import fcntl
+    except ImportError:   # pragma: no cover
+        yield
+        return
+    path = (state_dir or STATE_DIR).parent / "cache" / "locks" / f"{name}.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 class SurveyError(RuntimeError):
     pass

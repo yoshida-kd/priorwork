@@ -390,5 +390,15 @@
   "from this workspace's .env": "このワークスペースの .env の値",
   "Saved for this whole computer in {0}, shared by every workspace, Octavo and Refolio (readable only by you). A value in the workspace's .env wins over it. Keys are never shown here.": "このコンピューター全体の設定として {0} に保存します。どのワークスペースも、Octavo と Refolio も使います（本人だけが読めます）。ワークスペースの .env に値があれば、そちらが優先されます。キーの値はここには表示しません。",
   "Some keys are in this workspace's .env, so other workspaces, Octavo and Refolio do not see them.": "このワークスペースの .env にあるキーは、ほかのワークスペースや Octavo・Refolio からは見えません。",
-  "Move to This Computer's Settings": "このコンピューターの設定に移す"
+  "Move to This Computer's Settings": "このコンピューターの設定に移す",
+  "Cards filled in at once": "同時に記入するカードの数",
+  "Model of the subagents": "サブエージェントのモデル",
+  "1 — one paper after another (default)": "1 — 1 本ずつ（既定）",
+  "2 at once": "2 本ずつ同時に",
+  "3 at once": "3 本ずつ同時に",
+  "4 at once": "4 本ずつ同時に",
+  "The agent's own model (default)": "エージェントと同じモデル（既定）",
+  "Sonnet (cheaper; check the cards it writes)": "Sonnet（安い。書いたカードを確かめてください）",
+  "Filling in the cards": "カードの記入",
+  "For this workspace. With 2 or more, the agent fetches the full texts first and hands the papers, 5 at a time, to that many subagents at once: much faster, but it uses up your usage limit faster too. Cards are saved as each group comes back, so if the work stops, \"carry on\" goes on with the empty ones. You can also just tell the agent \"in parallel\" or \"one by one\" for one survey.": "このワークスペースの設定です。2 以上にすると、エージェントは先に本文をまとめて取り、論文を 5 本ずつ、その数のサブエージェントに同時に渡します。ずっと速くなりますが、利用の上限も早く使います。組が返るたびにカードを保存するので、途中で止まっても「続きをやって」で未記入のものから続けられます。サーベイごとに、エージェントに「並列で」「1 本ずつ」と言ってもかまいません。"
 }

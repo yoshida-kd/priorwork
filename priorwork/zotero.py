@@ -51,6 +51,8 @@ OCR_TAG = "priorwork:ocr"
 KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ"   # Zotero のアイテムのキーに使う文字
 WRITE_BATCH = 50   # Zotero の API が一度に受け付けるアイテムの数
 
+# Better BibTeX が重なりを避けて末尾に付ける文字（smith2009a）。年の後の 1 文字だけを見る
+_SUFFIXED_KEY = re.compile(r"^(.*\d{4})([a-z])$")
 _DOI_IN_EXTRA = re.compile(r"^\s*DOI:\s*(10\.\S+)\s*$", re.IGNORECASE | re.MULTILINE)
 
 
@@ -220,6 +222,7 @@ class ZoteroClient:
                 "linkMode": data.get("linkMode", ""),
                 "filename": data.get("filename", ""),
                 "collections": data.get("collections") or [],
+                "citationKey": data.get("citationKey", ""),
             }
 
     def refresh_children(self, parent_key: str) -> List[Dict[str, Any]]:
@@ -356,16 +359,22 @@ class ZoteroClient:
     # ---- Lookup ----
 
     def find_items(self, record: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """論文に当たる Zotero の親アイテムをすべて、使いたい順に返す。同じ DOI のものと、DOI の無い
-        （または同じ DOI の）同じタイトルのもの。並びは、結び付けたコレクションの中のもの → PDF のあるもの →
+        """論文に当たる Zotero の親アイテムをすべて、使いたい順に返す。同じ DOI のものと、同じタイトルのもの
+        （どちらかに DOI が無いか、DOI が違っても年が同じもの）。並びは、結び付けたコレクションの中のもの → PDF のあるもの →
         添付のあるもの → DOI で一致したもの。"""
         doi = normalize_doi(record.get("doi", ""))
         title = ssci.normalize_title(record.get("title", ""))
+        from .api import preprint_doi
+        year = str(record.get("year") or "")
         by_doi, by_title = [], []
         for i in self._parents():
             if doi and i["doi"] == doi:
                 by_doi.append(i)
-            elif len(title) > 20 and (not i["doi"] or not doi) and ssci.normalize_title(i["title"]) == title:
+            elif len(title) > 20 and ssci.normalize_title(i["title"]) == title and (
+                    not i["doi"] or not doi or (_same_year(year, i.get("year", ""))
+                                                and not preprint_doi(i["doi"]) and not preprint_doi(doi))):
+                # DOI が違っても、題名と年が同じなら同じ論文（JSTOR 版 10.2307/… と出版社の DOI など）。
+                # プレプリント・WP の DOI は別の版（数字やページが違う）なので、同じとはみなさない
                 by_title.append(i)
         hits = by_doi + by_title
         if len(hits) < 2:
@@ -650,6 +659,54 @@ class ZoteroClient:
         cur = self.item(key)
         return cur["version"] if cur else 0
 
+    # ---- 引用キー（Citation Key）----
+
+    def plan_tidy_keys(self) -> List[Dict[str, Any]]:
+        """重複を統合した後に残った、要らない文字の付いた引用キー（smith2009a）を、文字の無いキー（smith2009）に
+        戻す計画。文字の無いキーをライブラリ（ごみ箱は除く）のどのアイテムも使っていないときだけ戻す。同じ文字の無い
+        キーを待つものが複数あれば、いちばん若い文字のもの（a）だけを戻し、ほかはそのまま。
+        {key, title, old, new} の並び（古いキーの順）。"""
+        parents = self._parents()
+        if any("citationKey" not in i for i in parents):   # 引用キーを覚えていない古い一覧は読み直す
+            self._index = self.sync(force=True)
+            parents = self._parents()
+        taken = {i.get("citationKey") for i in parents if i.get("citationKey")}
+        waiting: Dict[str, Dict[str, Any]] = {}
+        for i in parents:
+            m = _SUFFIXED_KEY.match(i.get("citationKey") or "")
+            if not m or m.group(1) in taken:
+                continue
+            first = waiting.get(m.group(1))
+            if first is None or i["citationKey"] < first["citationKey"]:
+                waiting[m.group(1)] = i
+        return sorted(({"key": i["key"], "title": i["title"], "old": i["citationKey"], "new": stem}
+                       for stem, i in waiting.items()), key=lambda p: p["old"])
+
+    def set_keys(self, plan: List[Dict[str, Any]], undo: bool = False) -> List[Dict[str, Any]]:
+        """plan の引用キーを書き換える（undo なら new から old へ戻す）。今のキーが書き換える前のものと違えば
+        （Zotero で変えられていれば）触らない。それぞれに done（と error）を付けて返す。"""
+        out = []
+        for p in plan:
+            before, after = (p["new"], p["old"]) if undo else (p["old"], p["new"])
+            r = dict(p, done=False)
+            try:
+                cur = self.item(p["key"])
+                if cur is None or cur["data"].get("deleted"):
+                    r["error"] = t("no longer in Zotero")
+                elif cur["data"].get("citationKey", "") != before:
+                    r["error"] = t("the citation key is now {key} in Zotero; left as it is",
+                                   key=cur["data"].get("citationKey") or "-")
+                else:
+                    self._patch(p["key"], cur["version"], {"citationKey": after})
+                    r["done"] = True
+                    if p["key"] in self.index["items"]:
+                        self.index["items"][p["key"]]["citationKey"] = after
+            except ZoteroError as e:
+                r["error"] = str(e)
+            out.append(r)
+        self._save_index(self.index)
+        return out
+
     def undo(self, written: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """add で書いたものを戻す。作ったアイテムは、その後に手が入っていなければ（版が同じで、PDF などの子が
         無ければ）ごみ箱に入れ、入っていれば残す（keep）。足したアイテムは、そのコレクションから外すだけ。"""
@@ -711,6 +768,14 @@ def _creator(name: str) -> Dict[str, str]:
     first, _, last = name.rpartition(" ")
     return ({"creatorType": "author", "firstName": first, "lastName": last} if first
             else {"creatorType": "author", "name": name})
+
+
+def _same_year(a: str, b: str) -> bool:
+    """出版年が同じか（オンライン先行と号の年で 1 年ずれることがある）。どちらかが分からなければ同じとみなさない。"""
+    try:
+        return abs(int(a) - int(b)) <= 1
+    except ValueError:
+        return False
 
 
 def item_from_record(rec: Dict[str, Any], collections: List[str]) -> Dict[str, Any]:

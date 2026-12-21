@@ -109,6 +109,8 @@ export interface NextStep {
 export interface SurveyDetail extends SurveySummary {
     scope: Scope;
     unfilled: number[];
+    /** カードの記入の進め方（PRIORWORK_CARD_*。workers が 2 以上なら並列。古い CLI には無い） */
+    cards?: { workers: number; model: string; batch: number };
     zotero_missing: number[];
     /** 採用論文を Zotero のコレクションに入れることが許されているか（古い CLI には無い） */
     zotero_write?: boolean;
@@ -337,6 +339,8 @@ export interface SettingItem {
     value: string;
     /** 値の出どころ: このマシンの設定（~/.config/refolio/env）・ワークスペースの .env・無し（古い CLI には無い） */
     source?: 'machine' | 'workspace' | '';
+    /** 選んで決める設定の選択肢（カードの記入の並列など。古い CLI には無い） */
+    choices?: string[] | null;
 }
 
 export interface SsciListInfo {

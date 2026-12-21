@@ -16,6 +16,8 @@ type Values = Record<string, string>;
 
 /** チェックボックスで見せる設定（入れると 1、外すと消す）。 */
 const FLAGS = new Set(['ZOTERO_WRITE']);
+/** ワークスペースごとに決める設定（.env に置き、「このマシンの設定に移す」の対象にしない）。 */
+const WORKSPACE_ONLY = new Set(['ZOTERO_WRITE', 'PRIORWORK_CARD_WORKERS', 'PRIORWORK_CARD_MODEL']);
 
 type Msg =
     | { type: 'save'; values: Values }
@@ -78,7 +80,7 @@ export class SettingsPanel implements vscode.Disposable {
             } else if (m.type === 'moveToMachine') {
                 const r = await runJson<SettingsReport>(this.model.root, ['settings', '--move-to-machine']);
                 this.model.refresh();
-                const left = r.items.filter((i) => i.source === 'workspace' && i.key !== 'ZOTERO_WRITE').map((i) => i.key);
+                const left = r.items.filter((i) => i.source === 'workspace' && !WORKSPACE_ONLY.has(i.key)).map((i) => i.key);
                 void (left.length
                     ? vscode.window.showWarningMessage(vscode.l10n.t('Priorwork: not moved, because this computer\'s settings have another value: {0}. Remove one of them here.', left.join(', ')))
                     : vscode.window.showInformationMessage(vscode.l10n.t('Priorwork: moved the keys to this computer\'s settings ({0}).', r.machine ?? '')));
@@ -167,6 +169,16 @@ export class SettingsPanel implements vscode.Disposable {
             ZOTERO_WEBDAV_PASSWORD: L.t('Password (an app password with read-only access is safer)'),
             PRIORWORK_AI_URL: L.t('Address of the server (for Ollama: http://localhost:11434/v1)'),
             PRIORWORK_AI_MODEL: L.t('Vision model (for example qwen2.5vl:7b)'),
+            PRIORWORK_CARD_WORKERS: L.t('Cards filled in at once'),
+            PRIORWORK_CARD_MODEL: L.t('Model of the subagents'),
+        };
+        const choiceLabels: Record<string, string> = {
+            'PRIORWORK_CARD_WORKERS=1': L.t('1 — one paper after another (default)'),
+            'PRIORWORK_CARD_WORKERS=2': L.t('2 at once'),
+            'PRIORWORK_CARD_WORKERS=3': L.t('3 at once'),
+            'PRIORWORK_CARD_WORKERS=4': L.t('4 at once'),
+            'PRIORWORK_CARD_MODEL=same': L.t('The agent\'s own model (default)'),
+            'PRIORWORK_CARD_MODEL=sonnet': L.t('Sonnet (cheaper; check the cards it writes)'),
         };
         const link = (url: string, text: string): string => `<a href="${esc(url)}">${esc(text)}</a>`;
         const groups: { title: string; note: string; keys: string[] }[] = [
@@ -192,15 +204,24 @@ export class SettingsPanel implements vscode.Disposable {
             { title: L.t('Local AI for scanned PDFs'),
               note: L.t('Optional. Scanned PDFs are read by Refolio (pip install "priorwork[ocr]", then refolio setup --ocr). A vision model on a server on this computer (Ollama, LM Studio and the like, the same one Octavo uses) reads the pages its OCR cannot. No API key is used.'),
               keys: ['PRIORWORK_AI_URL', 'PRIORWORK_AI_MODEL'] },
+            { title: L.t('Filling in the cards'),
+              note: L.t('For this workspace. With 2 or more, the agent fetches the full texts first and hands the papers, 5 at a time, to that many subagents at once: much faster, but it uses up your usage limit faster too. Cards are saved as each group comes back, so if the work stops, "carry on" goes on with the empty ones. You can also just tell the agent "in parallel" or "one by one" for one survey.'),
+              keys: ['PRIORWORK_CARD_WORKERS', 'PRIORWORK_CARD_MODEL'] },
         ];
         const field = (i: SettingItem): string => {
-            const from = i.source === 'workspace' && i.key !== 'ZOTERO_WRITE'
+            const from = i.source === 'workspace' && !WORKSPACE_ONLY.has(i.key)
                 ? ` <span class="muted">(${esc(L.t('from this workspace\'s .env'))})</span>` : '';
             const label = `<span>${esc(labels[i.key] ?? i.key)} <code>${esc(i.key)}</code>${from}</span>`;
             if (FLAGS.has(i.key)) {
                 const on = /^(1|true|yes|on)$/i.test(i.value.trim());
                 return `<label class="field flag"><input type="checkbox" data-key="${esc(i.key)}" data-flag="1"
                           data-original="${on ? '1' : ''}" ${on ? 'checked' : ''}>${label}</label>`;
+            }
+            if (i.choices) {   // 未設定は最初の選択肢（既定）として見せる
+                const current = i.value || i.choices[0];
+                return `<label class="field">${label}<select data-key="${esc(i.key)}" data-original="${esc(current)}">
+                          ${i.choices.map((c) => `<option value="${esc(c)}"${c === current ? ' selected' : ''}>${esc(choiceLabels[`${i.key}=${c}`] ?? c)}</option>`).join('')}
+                        </select></label>`;
             }
             if (!i.secret) {
                 return `<label class="field">${label}<input type="text" data-key="${esc(i.key)}"
@@ -230,7 +251,7 @@ export class SettingsPanel implements vscode.Disposable {
         <p class="muted">${esc(r.machine
             ? L.t('Saved for this whole computer in {0}, shared by every workspace, Octavo and Refolio (readable only by you). A value in the workspace\'s .env wins over it. Keys are never shown here.', r.machine)
             : L.t('Saved in .env in the workspace, which is kept out of Git. Keys are never shown here.'))}</p>
-        ${r.items.some((i) => i.source === 'workspace' && i.key !== 'ZOTERO_WRITE') ? `
+        ${r.items.some((i) => i.source === 'workspace' && !WORKSPACE_ONLY.has(i.key)) ? `
           <p class="warning">${esc(L.t('Some keys are in this workspace\'s .env, so other workspaces, Octavo and Refolio do not see them.'))}
             <button data-action="moveToMachine">${esc(L.t('Move to This Computer\'s Settings'))}</button></p>` : ''}
         ${sections}

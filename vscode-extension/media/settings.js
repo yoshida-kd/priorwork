@@ -2,7 +2,7 @@
 // 秘密の欄（API キー・パスワード）は、何か入力したときと「削除」を押したときだけ渡す。
 // チェックボックス（data-flag）は、入れると '1'、外すと ''（消す）。
 const vscode = acquireVsCodeApi();
-const inputs = [...document.querySelectorAll('input[data-key]')];
+const inputs = [...document.querySelectorAll('input[data-key], select[data-key]')];
 const removed = new Set();
 
 function values() {

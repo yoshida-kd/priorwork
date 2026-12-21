@@ -297,7 +297,11 @@ to the survey (below), Priorwork puts the included papers into that collection i
 - **Add … to the Zotero collection** in the next steps shows the list first and adds it once you confirm.
   The agent does the same: in the standard mode it shows you the list at the stop before the cards and
   adds it when you agree; in full auto it adds without stopping; in manual it asks each time.
-- No PDFs come with the items: select them in Zotero, right-click → **Find Full Text**.
+- No PDFs come with the items. The quickest way, which also fills in the bibliographic data: open the
+  item's page from Zotero, save it again there with the Zotero Connector (data and PDF), and merge the
+  two in **Duplicate Items**. The item kept then has a letter on its citation key (`smith2009a`, as
+  the key without it was taken): ask the agent to tidy the Zotero citation keys afterwards. Or select
+  the items, right-click → **Find Full Text**.
 - When it reads a scanned PDF by OCR ([5.3](#53-full-texts)), it attaches the recognised text to
   that paper's item as `<PDF name>_ocr.md`. Undo removes these too.
 - **Undo What Priorwork Added…** (or asking the agent to undo it)
@@ -607,7 +611,22 @@ major journals.
 
 For medical surveys, the SCIE list from the same site can be imported the same way (**Import the SCIE List (CSV)…**). It adds ✅ SCIE; without it, journals are judged by PubMed's record of each paper.
 
-### 7.4 VS Code settings
+### 7.4 Filling in the cards
+
+Filling in the cards of a large survey (a few hundred included papers) takes the agent hours. Under
+**Filling in the cards** on the settings page you can let it work in parallel, for this workspace:
+
+- **Cards filled in at once**: 1 (the default) is one paper after another. With 2 to 4 the agent
+  first fetches all the full texts, then hands the papers, 5 at a time, to that many subagents at
+  once, writes each group's cards as it comes back, and checks them at the end.
+- **Model of the subagents**: the agent's own (the default) or Sonnet, which is cheaper; read some of
+  the cards it writes.
+
+Parallel work is much faster but uses up your usage limit faster too. If it stops at the limit, the
+cards already written are kept: say "carry on" later and it goes on with the empty ones. You can also
+just tell the agent "in parallel" or "one by one" for one survey.
+
+### 7.5 VS Code settings
 
 | Setting | Default | |
 | :--- | :--- | :--- |
