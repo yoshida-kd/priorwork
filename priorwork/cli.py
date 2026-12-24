@@ -29,7 +29,7 @@ from .snowball import snowball
 from .survey import (
     CANDIDATE, DEFAULT_DEPTH, DEPTHS, DISCIPLINES, EVIDENCE_KEYS, EXCLUDED, INCLUDED, MAYBE, MODES, PURPOSES,
     SCOPE_KEYS, SEARCH_FIELDS, STATUSES, Survey,
-    SurveyError, author_short, survey_lock, off_field, sanitize_slug, evidence_key, evidence_label, now_iso, status_label, status_trail,
+    SurveyError, author_short, display_name, find_section, section_text, sections_of, survey_lock, with_section, off_field, sanitize_slug, evidence_key, evidence_label, now_iso, status_label, status_trail,
     study_design,
 )
 from . import octavo, worktree
@@ -74,6 +74,7 @@ USAGE_LINES = [
     "  include / exclude / maybe  record decisions (e.g. priorwork include SURVEY 2 5 7)",
     "  add SURVEY DOI...          register papers by DOI (included by default)",
     "  card SURVEY N [--set ...]  show or fill in the card of an included paper",
+    "  section SURVEY [N] [--file PATH]   show the report's sections, or write the text of one (from a file, or - for stdin)",
     "  render SURVEY              regenerate the managed blocks of the Markdown",
     "  export SURVEY              write the report for reading (HTML / Word / Markdown)",
     "  export SURVEY --draft      write what to add to the manuscript, with its references",
@@ -122,7 +123,7 @@ def rank_and_filter(papers: List[Dict[str, Any]], include_preprints: bool = Fals
     kept = []
     for p in best.values():
         status = p["ssci"]["status"]
-        if not include_preprints and status in (ssci.PREPRINT, ssci.BOOK, ssci.UNKNOWN):
+        if not include_preprints and status in ssci.NOT_ARTICLES:
             continue
         if ssci_only and status not in (ssci.MEDICAL_INDEXED if medical else ssci.SOCIAL_INDEXED):
             continue
@@ -131,7 +132,7 @@ def rank_and_filter(papers: List[Dict[str, Any]], include_preprints: bool = Fals
 
 
 def print_paper(p: Dict[str, Any], prefix: str, abstract: bool = False, extra: str = ""):
-    authors = ", ".join(p["authors"][:3]) + (" et al." if len(p["authors"]) > 3 else "")
+    authors = ", ".join(display_name(a) for a in p["authors"][:3]) + (" et al." if len(p["authors"]) > 3 else "")
     print(f"{prefix} {p['title']}")
     design = study_design(p)
     print(f"    {p['journal_name'] or 'N/A'} ({p['year'] or 'N/A'}) | {ssci.badge(p['ssci']['status'])}"
@@ -161,16 +162,31 @@ def warn_if_no_ssci_list():
               file=sys.stderr)
 
 
-def medical_details(survey: Survey, client: Any, records: List[Dict[str, Any]]):
-    """医学のサーベイに入る論文に、PubMed の情報（MEDLINE・PMID・PMC ID・種類・撤回）を付ける。"""
+def refuse_indexed_only(survey: Optional[Survey], ssci_only: bool):
+    """収録リストで判定しない分野（general）のサーベイでは、--ssci-only は使えない。"""
+    if ssci_only and survey is not None and survey.discipline.indexed is None:
+        raise SurveyError(t("--ssci-only does not apply to a general survey: its journals are not checked against a list"))
+
+
+def tune_client(survey: Optional[Survey], client: Any):
+    """雑誌を収録リストで判定しない分野では、DOI の無い論文に arXiv の DOI を付ける（DOI を付けない学会があるため）。"""
+    if survey is not None and survey.discipline.indexed is None:
+        client.arxiv_dois = True
+
+
+def discipline_details(survey: Survey, client: Any, records: List[Dict[str, Any]]):
+    """サーベイの分野に合わせて、入る論文の判定を付ける。医学は PubMed の情報（MEDLINE・PMID・PMC ID・種類・撤回）。"""
     if survey.medical:
         client.annotate_pubmed(records)
+    for r in records:
+        survey.judge_venue(r)
 
 
 def paper_for(survey: Survey, client: Any, identifier: str) -> Dict[str, Any]:
     """サーベイに入れる 1 本を取得する（医学のサーベイは PubMed を先に引く）。"""
+    tune_client(survey, client)
     if not survey.medical:
-        return client.get_paper(identifier)
+        return survey.judge_venue(client.get_paper(identifier))
     rec = client.get_paper_medical(identifier)
     client.annotate_pubmed([rec])
     return rec
@@ -203,7 +219,7 @@ ZOTERO_SOFT_ERRORS = (ZoteroError, OSError, ValueError, requests.RequestExceptio
 
 def survey_summary(s: Survey) -> Dict[str, Any]:
     return {"name": s.name, "topic": s.data["topic"], "created": s.data.get("created", ""), "version": s.version,
-            "discipline": "medical" if s.medical else "social", "depth": s.depth, "mode": s.mode, "lang": s.lang, "report": str(s.md_path),
+            "discipline": s.discipline.name, "depth": s.depth, "mode": s.mode, "lang": s.lang, "report": str(s.md_path),
             "manuscript": s.manuscript or None, "purpose": s.purpose or None,
             "zotero_collection": s.zotero_collection or None, "archived": s.archived or None,
             "counts": s.counts(), "searches": len(s.data["searches"])}
@@ -1054,6 +1070,39 @@ def cmd_card(args, client):
                 print(f"      - {line}")
 
 
+def cmd_section(args, client):
+    """レポートの章の文章を読む・書き込む（管理ブロックのある章は書けない）。"""
+    s = Survey.load(args.survey)
+    md = s.md_path.read_text(encoding="utf-8")
+    if args.section is None:
+        if args.file:
+            raise SurveyError(t("Say which section to write: its number, or part of its heading"))
+        rows = [{"number": x["number"], "title": x["title"], "managed": x["managed"],
+                 "characters": 0 if x["managed"] else len(section_text(md, x))} for x in sections_of(md)]
+        if args.json:
+            return dump_json({"survey": s.name, "sections": rows})
+        for r in rows:
+            print(f"  {r['title']}" + (f"  [{t('regenerated by priorwork')}]" if r["managed"] else ""))
+        return
+    section = find_section(md, args.section)
+    if args.file:
+        text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+        if not text.strip():
+            raise SurveyError(t("The text is empty, so nothing was written"))
+        new = with_section(md, section, text)
+        changed = new != md
+        if changed:
+            s.md_path.write_text(new, encoding="utf-8")
+        if args.json:
+            return dump_json({"survey": s.name, "title": section["title"], "changed": changed})
+        print(f"{s.md_path}: {section['title']}: " + (t("updated") if changed else t("no changes")))
+        return
+    if args.json:
+        return dump_json({"survey": s.name, "title": section["title"], "managed": section["managed"],
+                          "text": section_text(md, section)})
+    print(section_text(md, section))
+
+
 def cmd_render(args, client):
     s = Survey.load(args.survey)
     changed = s.render()
@@ -1236,6 +1285,15 @@ def reusable_fulltext(s: Survey, entry: Dict[str, Any]) -> Optional[Tuple[str, D
     return None
 
 
+def print_printed_pages(s: Survey, entry: Dict[str, Any]):
+    """PDF のページと、印刷された番号の対応（読み取れたときだけ）。"""
+    path = fulltext_file(entry)
+    printed = ftmod.printed_pages(path.read_text(encoding="utf-8")) if path else None
+    if printed:
+        print(t("Printed page numbers: {first}-{last} (page N of the PDF is p. {offset} + N). If this is the published version, "
+                "give these in the card", first=printed[0], last=printed[1], offset=printed[0] - 1))
+
+
 def read_fulltext(s: Survey, entry: Dict[str, Any], args):
     """保存した本文を部分ごとに読む（--outline / --pages / --grep / --references）。取り直さない。"""
     path = fulltext_file(entry)
@@ -1260,6 +1318,7 @@ def read_fulltext(s: Survey, entry: Dict[str, Any], args):
                               "chars": len(text), "outline": items})
         print(t("#{number}: {pages} pages, {chars} characters ({path})", number=entry["number"],
                 pages=entry["fulltext"].get("pages") or "?", chars=f"{len(text):,}", path=path))
+        print_printed_pages(s, entry)
         for it in items:
             print(f"  p.{it['page']:<4} {'▸' if it['kind'] == 'caption' else ' '} {it['text']}")
         if not items:
@@ -1364,6 +1423,7 @@ def cmd_fulltext(args, client):
     print(t("Full text: {path} ({pages} pages, {chars} characters)", path=info["path"], pages=info["pages"] or "?",
             chars=f"{info['chars']:,}"))
     print(t("Source: {source}", source=info["source"]))
+    print_printed_pages(s, entry)
     if info.get("working_paper"):
         print(t("* The first page looks like a working paper or a manuscript, not the published version. Its numbers and "
                 "pages may differ: attach the published PDF in Zotero, or say in the card's notes which version you read"))
@@ -1740,7 +1800,9 @@ def cmd_zotero(args, client):
 def cmd_search(args, client):
     s = Survey.load(args.into) if args.into else None
     use_pubmed = args.source == "pubmed" or (args.source == "auto" and bool(s and s.medical))
-    if not use_pubmed:
+    refuse_indexed_only(s, args.ssci_only)
+    tune_client(s, client)
+    if not use_pubmed and (s is None or s.discipline.indexed is not None):
         warn_if_no_ssci_list()
     limit = args.limit or DEFAULT_LIMIT["full" if s and s.depth == "full" else "quick"]
     # 除外・重複統合で件数が減るので多めに取得する
@@ -1780,10 +1842,12 @@ def cmd_search(args, client):
             print("[Notice] " + t("Left out {n|# letter, editorial or comment|# letters, editorials and comments} "
                                   "(by PubMed's publication type). To keep them, add --include-preprints",
                                   n=len(dropped)), file=sys.stderr)
+    for p in papers if s else []:
+        s.judge_venue(p)
     # 誌を指定したら SSCI 判定では並べない: OpenAlex で補った論文は ISSN が揃って判定が上がりやすく、
     # 関連度順でもまとめて先頭に来てしまう
     results = rank_and_filter(papers, args.include_preprints, args.ssci_only, args.sort,
-                              by_tier=not args.journal, medical=use_pubmed)[:limit]
+                              by_tier=not args.journal and not (s and s.discipline.preprints), medical=use_pubmed)[:limit]
     client.complete_abstracts(results)
     openalex = getattr(client, "last_search", None) or {}
     from_openalex = sum(1 for p in results if p.get("found_in") == ["OpenAlex"])
@@ -1833,15 +1897,18 @@ def found_in_label(p: Dict[str, Any]) -> str:
 
 def cmd_snowball(args, client):
     s = Survey.load(args.survey)
+    refuse_indexed_only(s, args.ssci_only)
+    tune_client(s, client)
     records, stats = snowball(s, client, direction=args.direction, per_paper=args.per_paper,
                               min_links=args.min_links)
     if not stats["seeds"]:
         sys.exit(t("Error: {message}", message=t("No paper is included yet. Include some with `priorwork include` first")))
     limit = args.limit or DEFAULT_LIMIT["full" if s.depth == "full" else "quick"]
-    medical_details(s, client, records)
+    discipline_details(s, client, records)
     if s.medical and not args.include_preprints:
         records = [r for r in records if not not_research(r)]
-    records = rank_and_filter(records, args.include_preprints, args.ssci_only, "relevance", medical=s.medical)[:limit]
+    records = rank_and_filter(records, args.include_preprints, args.ssci_only, "relevance",
+                              by_tier=not s.discipline.preprints, medical=s.medical)[:limit]
     client.complete_abstracts(records)
     added = add_records(s, records, "snowball")
     new = sum(1 for _, is_new in added if is_new)
@@ -1872,7 +1939,7 @@ def cmd_get(args, client):
     if args.json:
         return dump_json(p)
     print(f"Title:     {p['title']}")
-    print(f"Authors:   {', '.join(p['authors']) or 'Unknown'}")
+    print(f"Authors:   {', '.join(display_name(a) for a in p['authors']) or 'Unknown'}")
     vol = f" {p['volume']}" + (f"({p['issue']})" if p["issue"] else "") + (f", {p['pages']}" if p["pages"] else "")
     print(f"Journal:   {p['journal_name'] or 'N/A'} ({p['year'] or 'N/A'}){vol if p['volume'] else ''}")
     print(f"Journal status: {ssci.badge(p['ssci']['status'])}")
@@ -2013,7 +2080,8 @@ def build_parser() -> argparse.ArgumentParser:
     scope_args.add_argument("--search-field", choices=list(SEARCH_FIELDS),
                             help=t("the fields that searches into the survey keep (social: leave out papers outside "
                                    "the social sciences, the default for new surveys; medical: the same for medicine "
-                                   "and the life sciences, the default for medical surveys; all: keep everything)"))
+                                   "and the life sciences, the default for medical surveys; cs: for computer science, "
+                                   "mathematics and engineering, the default for cs surveys; all: keep everything)"))
     scope_args.add_argument("--by", metavar="MODEL",
                             help=t("the AI model writing the survey (e.g. \"Gemini 3.1 Pro\"); "
                                    "an audit, if you ask for one, is then by another model"))
@@ -2040,8 +2108,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--here", action="store_true",
                    help=t("make it in this folder, on the current branch, instead of in a worktree"))
     p.add_argument("--discipline", choices=list(DISCIPLINES), default="social",
-                   help=t("social (the default) or medical: a clinical survey searches PubMed too, judges journals by "
-                          "MEDLINE and SCIE, and has PICO cards and its own report"))
+                   help=t("social (the default), medical, cs or general: a clinical survey searches PubMed too, judges journals by "
+                          "MEDLINE and SCIE, and has PICO cards and its own report; cs is for computer science and AI: "
+                          "conference papers and preprints count, and cards ask for benchmarks and baselines; general "
+                          "is for other fields: it searches every field. Neither checks journals against a list"))
     p.add_argument("--slug", required=True, help=t("an English slug for the file name (e.g. minimum_wage_employment)"))
     p.add_argument("--lang", choices=i18n.LANGS, help=t("the language of the report (default: the workspace's)"))
     # 前の版のコマンドのために受け付ける（原稿のレポートは 1 種類になった）
@@ -2101,7 +2171,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("number", type=int, help=t("the paper number"))
     p.add_argument("--set", nargs="+", metavar="KEY=VALUE",
                    help=t("fields to write (evidence=unchecked|abstract|fulltext, rq, x, y, data, method, findings, "
-                          "limits, memo, and role for a survey with a manuscript); a new line starts the bullet points below"))
+                          "limits, code, memo as the survey's discipline has them, and role for a survey with a manuscript); a new line starts the bullet points below"))
+
+    p = sub.add_parser("section", parents=[common, as_json],
+                       help=t("show the report's sections, or read or write the text of one"))
+    p.add_argument("survey")
+    p.add_argument("section", nargs="?", help=t("the section: its number, or part of its heading (default: list them)"))
+    p.add_argument("--file", metavar="PATH", help=t("write the text in this file into the section, replacing what is there "
+                                                    "(- reads it from standard input)"))
 
     p = sub.add_parser("render", parents=[common], help=t("regenerate the managed blocks of the Markdown"))
     p.add_argument("survey")
@@ -2199,7 +2276,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sort", choices=SORTS, default="citations",
                    help=t("citations / relevance / recent (newest first) / cpy (citations per year)"))
     p.add_argument("--field", choices=list(SEARCH_FIELDS),
-                   help=t("social / medical: leave out papers outside that field / all (default: the survey's setting; "
+                   help=t("social / medical / cs: leave out papers outside that field / all (default: the survey's setting; "
                           "all without --into)"))
     p.add_argument("--source", choices=["auto", "pubmed", "s2"], default="auto",
                    help=t("where to search (auto: PubMed and S2 in a medical survey, else S2; pubmed: PubMed and S2; "
@@ -2275,7 +2352,7 @@ HANDLERS = {
     "init": cmd_init, "sync": cmd_sync, "upgrade": cmd_upgrade, "doctor": cmd_doctor, "settings": cmd_settings,
     "status": cmd_status, "archive": cmd_archive, "worktree": cmd_worktree, "new": cmd_new, "scope": cmd_scope, "list": cmd_list,
     "include": cmd_set_status, "exclude": cmd_set_status, "maybe": cmd_set_status, "reset": cmd_set_status,
-    "add": cmd_add, "fix": cmd_fix, "card": cmd_card, "render": cmd_render, "check": cmd_check, "derive": cmd_derive, "audit": cmd_audit, "read": cmd_read, "requests": cmd_requests, "export": cmd_export, "fulltext": cmd_fulltext, "zotero": cmd_zotero,
+    "add": cmd_add, "fix": cmd_fix, "card": cmd_card, "section": cmd_section, "render": cmd_render, "check": cmd_check, "derive": cmd_derive, "audit": cmd_audit, "read": cmd_read, "requests": cmd_requests, "export": cmd_export, "fulltext": cmd_fulltext, "zotero": cmd_zotero,
     "search": cmd_search, "snowball": cmd_snowball, "get": cmd_get,
     "citations": cmd_linked, "references": cmd_linked, "journal": cmd_journal, "docs": cmd_docs,
 }

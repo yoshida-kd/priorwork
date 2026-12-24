@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, List, Optional, Tuple
 
-from . import __version__, i18n, octavo, scaffold, ssci
+from . import __version__, disciplines, i18n, octavo, scaffold, ssci
 from .i18n import t
 from .workspace import meta_dir, reports_dir, state_dir, workspace_lang
 from .zotero import ZoteroClient, ZoteroError
@@ -60,14 +60,15 @@ def git_checks(root: Path) -> List[Check]:
     return out
 
 
-def _only_medical_surveys(root: Path) -> bool:
+def _ssci_not_needed(root: Path) -> bool:
+    """サーベイがあり、SSCI で雑誌を判定するもの（社会科学）が 1 つも無い。"""
     surveys = []
     for path in state_dir(root).glob("*.json"):
         try:
             surveys.append(json.loads(path.read_text(encoding="utf-8")).get("discipline"))
         except (OSError, ValueError):
             return False
-    return bool(surveys) and all(d == "medical" for d in surveys)
+    return bool(surveys) and all(disciplines.get(d).name != "social" for d in surveys)
 
 
 def octavo_only_note(root: Path, projects: List[Path]) -> str:
@@ -141,8 +142,8 @@ def run_checks(root: Path, client: Optional[Any] = None) -> List[Check]:
     ssci_list = ssci.get_ssci_list()
     if ssci_list.loaded:
         out.append((OK, ssci_name, t("{file} ({n|# ISSN|# ISSNs})", file=ssci_list.path.name, n=len(ssci_list.issns))))
-    elif _only_medical_surveys(root):
-        out.append((OK, ssci_name, t("Not set (not needed: all the surveys are medical)")))
+    elif _ssci_not_needed(root):
+        out.append((OK, ssci_name, t("Not set (not needed: no survey is in the social sciences)")))
     else:
         out.append((WARN, ssci_name, t("Not set, so the SSCI status is guessed from the journal name (🟡). "
                                        "Import Clarivate's CSV in the settings (`priorwork settings --import-ssci CSV`)")))

@@ -293,9 +293,19 @@ def split_references(text: str) -> Tuple[str, str]:
 REFS_NOTE = "[References: moved to a separate file (`priorwork fulltext SURVEY N --references`)]\n"
 
 
+_GLYPH_CODE = re.compile(r"/C(\d{1,3})(?!\d)")
+
+
+def decode_glyph_codes(text: str) -> str:
+    """文字の対応表が無い古い PDF から "/C67/C111/C114…" と取れた文字（10 進の文字コード）を、元の文字に戻す。"""
+    if len(re.findall(r"/C\d{1,3}/C\d{1,3}", text)) < 50:
+        return text
+    return _GLYPH_CODE.sub(lambda m: chr(int(m.group(1))) if int(m.group(1)) >= 32 else m.group(0), text)
+
+
 def save_text(text: str, out: Path) -> Dict[str, Any]:
     """本文を保存する。参照文献の節は `<名前>.refs.txt` に分ける。保存したものの情報を返す。"""
-    body, refs = split_references(text)
+    body, refs = split_references(decode_glyph_codes(text))
     out.write_text(body, encoding="utf-8")
     refs_path = out.with_name(out.stem + ".refs.txt")
     if refs:
@@ -329,6 +339,29 @@ def pages_of(text: str) -> List[Tuple[int, str]]:
     if len(parts) == 1:
         return [(0, text)]
     return [(int(parts[i]), parts[i + 1]) for i in range(1, len(parts) - 1, 2)]
+
+
+def printed_pages(text: str) -> Optional[Tuple[int, int]]:
+    """PDF の各ページに印刷された番号の範囲（PDF の 1 ページ目の番号, 最後のページの番号）。PDF のページと同じ番号か、
+    はっきりしなければ None。ページの初めか終わりの行の数字のうち、ページごとに 1 ずつ増えるものを数える。"""
+    pages = pages_of(text)
+    written = sum(1 for _, body in pages if body.strip())   # 参照文献を分けた後のページは空
+    if written < 4 or pages[0][0] == 0:
+        return None
+    votes: Dict[int, int] = {}
+    for page, body in pages:
+        lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
+        found = set()
+        for ln in dict.fromkeys(lines[:3] + lines[-3:]):
+            found |= {int(n) for n in re.findall(r"^(\d{1,5})(?=\s|$)|\s(\d{1,5})$", ln) for n in n if n}
+        for offset in {n - page for n in found}:
+            votes[offset] = votes.get(offset, 0) + 1
+    if not votes:
+        return None
+    offset, n = max(votes.items(), key=lambda v: v[1])
+    if offset <= 0 or n < max(3, (written + 1) // 2):
+        return None
+    return pages[0][0] + offset, pages[-1][0] + offset
 
 
 def outline(text: str) -> List[Dict[str, Any]]:
@@ -434,6 +467,12 @@ def oa_pdf_urls(record: Dict[str, Any], client: Any) -> List[Tuple[str, str]]:
                 urls.append((w["open_access"]["oa_url"], ""))
             landing += [(loc["landing_page_url"], loc.get("version") or "") for loc in locations
                         if loc.get("is_oa") and loc.get("landing_page_url")]
+    # arXiv にある論文は、ほかで取れなければ arXiv の版を読む
+    for doi in (record.get("doi"), record.get("preprint_doi"), f"10.48550/arXiv.{record.get('arxiv_id') or ''}"):
+        m = re.match(r"10\.48550/arxiv\.(\S+)$", doi or "", re.IGNORECASE)
+        if m:
+            landing.append((f"https://arxiv.org/pdf/{m.group(1)}", "submittedVersion"))
+            break
     # 同じ URL は、版の分かっているものを残して 1 つにする
     best: Dict[str, str] = {}
     for url, version in urls + landing:

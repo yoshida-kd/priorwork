@@ -4,16 +4,17 @@
 
 import re
 import unicodedata
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
 from . import ssci
-from .fulltext import MIN_CHARS_PER_PAGE, content_chars, incomplete_fulltext, journal_pages
+from .fulltext import MIN_CHARS_PER_PAGE, content_chars, incomplete_fulltext, journal_pages, printed_pages
 from .i18n import t, tl
 from .survey import (
     CANDIDATE, EVIDENCE_ABSTRACT, EVIDENCE_FULLTEXT, EVIDENCE_KEYS, EVIDENCE_UNCHECKED, INCLUDED, MAYBE, Survey,
     SurveyError,
-    HYPHENS, ascii_fold, display_surname, evidence_key, evidence_label, extract_blocks, parse_card_fields, parse_cards, strip_blocks,
+    HYPHENS, ascii_fold, display_surname, evidence_key, evidence_label, extract_blocks, own_arxiv_doi, parse_card_fields, parse_cards, strip_blocks,
     surname, year_labels,
 )
 
@@ -226,16 +227,22 @@ def _check_survey(survey: Survey, client: Optional[Any] = None) -> List[Finding]
                                      unchecked=evidence_label(EVIDENCE_UNCHECKED, survey.lang))))
         elif level == EVIDENCE_ABSTRACT:
             abstract_only.append(e)
-        empty = [k for k in survey.matrix_fields if not fields.get(k)]
+        # 要旨にはまず書かれていない欄（コードの公開先など）は、要旨だけのカードなら空でよい
+        optional = survey.discipline.from_fulltext if level == EVIDENCE_ABSTRACT else ()
+        empty = [k for k in survey.matrix_fields if not fields.get(k) and k not in optional]
         if empty:
             findings.append((WARN, t("{label}: some fields are empty ({fields})", label=label, fields=", ".join(empty))))
+        indexed = survey.discipline.indexed
         if survey.medical:
-            if r["ssci"]["status"] not in ssci.MEDICAL_INDEXED:
+            if r["ssci"]["status"] not in indexed:
                 findings.append((INFO, t("{label}: not in MEDLINE or SCIE ({badge})", label=label,
                                          badge=ssci.badge(r["ssci"]["status"]))))
-        elif r["ssci"]["status"] not in ssci.SOCIAL_INDEXED:
+        elif indexed is not None and r["ssci"]["status"] not in indexed:
             findings.append((INFO, t("{label}: not an SSCI journal ({badge})", label=label,
                                      badge=ssci.badge(r["ssci"]["status"]))))
+        if r["ssci"]["status"] == ssci.UNREVIEWED:
+            findings.append((INFO, t("{label}: a preprint, not peer reviewed. Look for a published version, and say in the "
+                                     "text that it is a preprint", label=label)))
         if r.get("retracted"):
             findings.append((ERROR, t("{label}: this paper has been retracted. Exclude it (if the survey is about the "
                                       "retraction itself, say so in your report)", label=label)))
@@ -312,6 +319,8 @@ def _check_survey(survey: Survey, client: Optional[Any] = None) -> List[Finding]
             if w and w.get("is_retracted") and not e["record"].get("retracted"):
                 findings.append((ERROR, t("{label}: this paper has been retracted. Exclude it (if the survey is about "
                                           "the retraction itself, say so in your report)", label=label)))
+            if not w and own_arxiv_doi(e["record"]):
+                continue
             if not w:
                 # 知らないだけで、別の論文を指しているのではない（採用論文の DOI はデータベースから来ている）
                 findings.append((WARN, t("{label}: OpenAlex does not know the DOI {doi}", label=label,
@@ -471,11 +480,22 @@ def _check_cards(survey: Survey, included: List[dict], cards: Dict[str, str]) ->
         label = f"#{e['number']}"
         written = "\n".join(values)
         in_text = _text_numbers(text)
-        missing = sorted((n for n in _card_numbers(written) if _plain_number(n) not in in_text), key=written.find)
+        missing = sorted((n for n in _card_numbers(_drop_known_expressions(written, text, in_text)) if _plain_number(n) not in in_text), key=written.find)
         if missing:
             findings.append((WARN, t("{label}: {values} in the card {n|is|are} not in the full text. Check against the "
                                      "full text, or remove {n|it|them}", label=label, n=len(missing),
                                      values=", ".join(missing[:5]) + (" …" if len(missing) > 5 else ""))))
+        printed = printed_pages(text)
+        first, last = journal_pages(e["record"])
+        # 重ならない範囲か、長さは同じで始まりが違うもの。2 ページまでの差は、表紙の付いた PDF でも出るので見逃す
+        if printed and first is not None and (printed[0] > (last or first) or printed[1] < first
+                                              or (last and abs(printed[0] - first) > 2
+                                                  and printed[1] - printed[0] == last - first)):
+            findings.append((WARN, t("{label}: the PDF has the page numbers {printed} printed on it, but the paper is "
+                                     "registered as pp. {pages}. If the PDF is the published version, correct them: "
+                                     "`priorwork fix {name} {number} --pages {printed}`", label=label,
+                                     printed=f"{printed[0]}-{printed[1]}", pages=e["record"].get("pages"),
+                                     name=survey.name, number=e["number"])))
         bad_pages = sorted(_bad_pages(written, e, text))
         if bad_pages:
             findings.append((WARN, t("{label}: the card cites {pages}, which {n|is|are} not in the paper",
@@ -552,6 +572,46 @@ def _fulltext(survey: Survey, entry: dict) -> Optional[str]:
         return None
 
 
+# 位の付いた数。日本語は "1億2,000万" のように続けて書く
+_SCALES = {"千": 10**3, "万": 10**4, "億": 10**8, "兆": 10**12,
+           "thousand": 10**3, "million": 10**6, "billion": 10**9, "trillion": 10**12}
+_JA_SCALED_RE = re.compile(r"(?<![0-9A-Za-z_.])(?:\d[\d,]*(?:\.\d+)?\s*[千万億兆]\s*)+(?:(?<=[千万億兆])\d[\d,]*)?")
+_EN_SCALED_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)[\s-]*(thousand|million|billion|trillion)", re.IGNORECASE)
+_MONTHS = {"10": ("october", "oct"), "11": ("november", "nov"), "12": ("december", "dec")}   # 1 桁の月は突き合わせない
+_TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_ONES = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+_NUMBER_WORDS = {w: 10 + i for i, w in enumerate(("ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+                                                  "seventeen", "eighteen", "nineteen"))}
+_NUMBER_WORDS.update({w: 20 + 10 * i for i, w in enumerate(_TENS)})
+_NUMBER_WORDS.update({f"{w} {o}": 20 + 10 * i + j for i, w in enumerate(_TENS) for j, o in enumerate(_ONES, 1)})
+_NUMBER_WORDS_RE = re.compile(r"\b(?:" + "|".join(sorted((w.replace(" ", r"[\s-]+") for w in _NUMBER_WORDS), key=len, reverse=True))
+                              + r")\b", re.IGNORECASE)
+
+
+def _scaled(number: str, unit: str) -> Decimal:
+    return Decimal(number.replace(",", "")) * _SCALES[unit.lower()]
+
+
+def _whole(value: Decimal) -> str:
+    return format(value.normalize(), "f")
+
+
+def _ja_value(expression: str) -> str:
+    """"1億2,000万" → "120000000"。"""
+    parts = re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*([千万億兆]?)", expression)
+    return _whole(sum((_scaled(n, u) if u else Decimal(n.replace(",", "")) for n, u in parts), Decimal(0)))
+
+
+def _drop_known_expressions(text: str, fulltext: str, in_text: Set[str]) -> str:
+    """カードの、本文では別の書き方になっている数（1300万 と 13 million、10月 と October）を除く。"""
+    text = unicodedata.normalize("NFKC", text)
+    text = _JA_SCALED_RE.sub(lambda m: " " if _ja_value(m.group(0)) in in_text else m.group(0), text)
+    text = _EN_SCALED_RE.sub(lambda m: " " if _whole(_scaled(*m.groups())) in in_text else m.group(0), text)
+    words = set(re.findall(r"[a-z]+", fulltext.lower())) if re.search(r"1[0-2]\s*月", text) else set()
+    return re.sub(r"(?<!\d)(1[0-2])\s*月(?!間)",
+                  lambda m: " " if words & set(_MONTHS[m.group(1)]) else m.group(0), text)
+
+
 def _plain_number(token: str) -> str:
     return token.replace(",", "")
 
@@ -577,6 +637,9 @@ def _text_numbers(text: str) -> Set[str]:
     # 10 943（空白の桁区切り）。「2015 100 社」のような別の数かもしれないので、つなげる前の数も残す
     joined = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "", text)
     found = set(re.findall(r"\d+(?:\.\d+)?|\.\d+", text)) | set(re.findall(r"\d+(?:\.\d+)?|\.\d+", joined))
+    found |= {_whole(_scaled(*m)) for m in _EN_SCALED_RE.findall(text)}
+    found |= {_ja_value(m.group(0)) for m in _JA_SCALED_RE.finditer(text)}
+    found |= {str(_NUMBER_WORDS[re.sub(r"[\s-]+", " ", m.group(0).lower())]) for m in _NUMBER_WORDS_RE.finditer(text)}
     return found | {"0" + m for m in found if m.startswith(".")}
 
 
@@ -590,11 +653,13 @@ def _bad_pages(text: str, entry: dict, fulltext: str) -> Set[int]:
     if first is not None:
         # データベースの範囲が誤っている（"330-330"）こともあるので、PDF のページ数の分は掲載誌のページとして認める
         last = max(last or first, first + n_pages - 1)
+    printed = printed_pages(fulltext)
     bad = set()
     for m in _PAGE_RE.finditer(unicodedata.normalize("NFKC", text)):
         for g in re.findall(r"\d+", m.group(0)):
             page = int(g)
-            if 1 <= page <= n_pages or (first is not None and first <= page <= last):
+            if 1 <= page <= n_pages or (first is not None and first <= page <= last) \
+                    or (printed and printed[0] <= page <= printed[1]):
                 continue
             if first is None and page > n_pages:
                 continue   # 掲載誌のページ範囲が分からない（印刷ページかもしれない）
@@ -690,10 +755,11 @@ def _check_one_octavo(survey: Survey, md: str, info: dict) -> List[Finding]:
         findings.append((WARN, t("The text written for the Octavo project {project} cites {n|# paper|# papers} not in "
                                  "its .bib: {numbers}. The survey's collection is linked there, so in Octavo run "
                                  "`octavo bib tidy --apply` (it adds cited papers to the main collection), then "
-                                 "`octavo bib pull`", project=project, n=len(in_text), numbers=_numbers(in_text))))
+                                 "`octavo bib pull`. Nothing to correct in this survey", project=project, n=len(in_text), numbers=_numbers(in_text))))
     elif in_text:
         findings.append((WARN, t("The text written for the Octavo project {project} cites {n|# paper|# papers} not in "
-                                 "its .bib: {numbers}. Add {n|it|them} to its Zotero collection, then `octavo bib pull`",
+                                 "its .bib: {numbers}. Add {n|it|them} to its Zotero collection, then run "
+                                 "`octavo bib pull` in Octavo. Nothing to correct in this survey",
                                  project=project, n=len(in_text), numbers=_numbers(in_text))))
     try:
         entries = read_bib(Path(info["bib"])) if info.get("bib_exists") else []

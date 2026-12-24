@@ -6,7 +6,7 @@
 import * as vscode from 'vscode';
 import { CardReport, Entry, runJson, Scope, Status } from './cli';
 import { Model } from './model';
-import { authorYear, groupLabel } from './tree';
+import { authorYear, displayName, groupLabel } from './tree';
 
 export interface PaperActions {
     decide(survey: string, numbers: number[], status: Status, reason: string): Promise<boolean>;
@@ -40,6 +40,10 @@ export function badge(status: string): string {
         case 'medline': return vscode.l10n.t('✅ MEDLINE (indexed, per PubMed)');
         case 'pubmed': return vscode.l10n.t('🔍 In PubMed (not indexed for MEDLINE)');
         case 'not_pubmed': return vscode.l10n.t('🔍 Journal (not found in PubMed)');
+        case 'article': return vscode.l10n.t('📄 Journal article');
+        case 'conference': return vscode.l10n.t('🎤 Conference paper');
+        case 'volume': return vscode.l10n.t('📕 Book or chapter');
+        case 'unreviewed': return vscode.l10n.t('📝 Preprint (not peer reviewed)');
         case 'preprint': return vscode.l10n.t('❌ Working paper / preprint');
         default: return vscode.l10n.t('❓ Unknown venue');
     }
@@ -238,7 +242,7 @@ export class PaperPanel implements vscode.Disposable {
         <header>
           <p class="status s-${status}">#${e.number} · ${esc(groupLabel(status))}${e.reason ? ` — ${esc(e.reason)}` : ''}</p>
           <h1>${esc(r.title)}</h1>
-          <p>${esc(r.authors.join(', ') || 'Unknown')}</p>
+          <p>${esc(r.authors.map(displayName).join(', ') || 'Unknown')}</p>
           <p><i>${esc(r.journal_name || 'N/A')}</i> (${esc(r.year ?? 'n.d.')}) · ${esc(badge(r.ssci.status))}
              · ${esc(L.t('cited by {0}', r.citation_count))}
              ${url ? ` · <a href="#" data-open="doi">${esc(r.doi || L.t('Link'))}</a>` : ''}</p>

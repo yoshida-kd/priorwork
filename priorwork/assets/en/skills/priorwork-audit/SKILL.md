@@ -69,6 +69,8 @@ For included papers marked `✅ SSCI`, check that the ISSN and publisher, not ju
 
 In a medical survey, check instead that no included paper is retracted, that `✅ MEDLINE` and `✅ SCIE` are not described as more than they are, and, against the full text, that each effect size has the right outcome, CI and comparator.
 
+In a general or cs survey there is no list to check. Check instead that preprints are described as such, and that numbers compared in the text come from the same data, benchmark, measure and conditions.
+
 ## 6. Record and report
 
 ```bash

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "priorwork"
-version = "0.2.7"
-description = "Build literature reviews for the social sciences and clinical research in conversation with an AI agent (Semantic Scholar + OpenAlex + PubMed)"
+version = "0.2.8"
+description = "Build literature reviews for the social sciences, clinical research and other fields in conversation with an AI agent (Semantic Scholar + OpenAlex + PubMed)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

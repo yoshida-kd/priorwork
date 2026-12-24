@@ -82,10 +82,9 @@ def assets_dir(lang: str) -> Path:
     return ASSETS_DIR / i18n.normalize(lang)
 
 
-def template_path(lang: str, manuscript: bool = False, medical: bool = False) -> Path:
-    """レポートのひな形。原稿から始めるサーベイ（`new --manuscript`）は 1 種類。医学のサーベイのレビューは別の形。"""
-    name = "manuscript.md" if manuscript else ("medical_review.md" if medical else "literature_review.md")
-    return assets_dir(lang) / "templates" / name
+def template_path(lang: str, manuscript: bool = False, name: str = "literature_review.md") -> Path:
+    """レポートのひな形。原稿から始めるサーベイ（`new --manuscript`）は 1 種類。ほかは分野ごと（disciplines.py）。"""
+    return assets_dir(lang) / "templates" / ("manuscript.md" if manuscript else name)
 
 
 ROOT = find_root()

@@ -29,10 +29,10 @@ page() {  # page <原稿> <出力> <言語> <題> <説明> <目次の見出し> 
 }
 
 page "$repo/docs/guide.md" "$out/guide/index.html" en "Priorwork guide" \
-  "How to use Priorwork in VS Code: hand literature reviews for the social sciences and clinical research to your AI agent, then check them from the sidebar." \
+  "How to use Priorwork in VS Code: hand literature reviews for the social sciences, clinical research and other fields to your AI agent, then check them from the sidebar." \
   "Contents" "../" "../" guide
 page "$repo/docs/guide.ja.md" "$out/ja/guide/index.html" ja "Priorwork 手引き" \
-  "Priorwork の手引き。社会科学と臨床研究の先行研究サーベイを AI エージェントに任せ、VS Code のサイドバーで確かめる。" \
+  "Priorwork の手引き。社会科学・臨床研究・そのほかの分野の先行研究サーベイを AI エージェントに任せ、VS Code のサイドバーで確かめる。" \
   "目次" "../../" "../" guide
 page "$repo/docs/manuscripts.md" "$out/manuscripts/index.html" en "Starting from a manuscript" \
   "Hand your manuscript to your AI agent with Priorwork: one report with what to add and where, a check of its citations and comments, and working with Octavo." \

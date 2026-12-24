@@ -21,7 +21,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
-from . import i18n, ssci
+from . import disciplines, i18n, ssci
+from .disciplines import DISCIPLINES, S2_FIELDS
 from .i18n import t, tl
 from .workspace import REPORTS_DIR, ROOT, STATE_DIR, template_path, workspace_lang
 
@@ -50,48 +51,20 @@ DEFAULT_PURPOSE = "complete"
 # medical: 医学のサーベイの既定。S2 の分野が医学・生命科学などに無い論文を落とす（PubMed の論文は落とさない）
 SEARCH_FIELDS = {"social": "social sciences only (papers with no field are kept)",
                  "medical": "medicine and the life sciences only (papers with no field are kept)",
+                 "cs": "computer science, mathematics and engineering only (papers with no field are kept)",
                  "all": "all fields"}
-# サーベイの分野。カードの欄・レポートの形・検索先・雑誌の判定が変わる。discipline を持たない既存サーベイは social
-DISCIPLINES = ("social", "medical")
-MEDICAL_FIELDS = {"Medicine", "Biology", "Psychology", "Chemistry", "Environmental Science",
-                  "Agricultural and Food Sciences"}
-SOCIAL_FIELDS = {"Economics", "Political Science", "Sociology", "Business", "Psychology", "Law", "Geography",
-                 "History", "Education", "Linguistics", "Philosophy", "Environmental Science"}
+# サーベイの分野（カードの欄・レポートの形・検索先・雑誌の判定）は disciplines.py。discipline を持たない既存サーベイは social
 BLOCKS = ("scope", "matrix", "papers", "references", "log")
 MARKER = "priorwork"
 
 # カードの記入欄: (キー, ラベル)。ラベルは英語が原文で、レポートにはサーベイの言語で書く。
 # 読むときはどちらの言語のラベルも受け付ける（括弧の前までの先頭一致）
-CARD_FIELDS = [
-    ("evidence", "Evidence"),
-    ("rq", "RQ"),
-    ("x", "X (explanatory variable / treatment)"),
-    ("y", "Y (outcome)"),
-    ("data", "Data / sample"),
-    ("method", "Identification"),
-    ("findings", "Main findings"),
-    ("limits", "Limitations"),
-    ("memo", "Notes"),
-]
-# 医学のサーベイのカード: 欄のキーは同じ（マトリクス・check・拡張機能はキーで読む）で、名前が PICO になる
-MEDICAL_CARD_FIELDS = [
-    ("evidence", "Evidence"),
-    ("rq", "Clinical question"),
-    ("data", "Population / setting"),
-    ("x", "Intervention or exposure (and comparator)"),
-    ("y", "Outcomes"),
-    ("method", "Study design"),
-    ("findings", "Main findings (effect sizes with 95% CI)"),
-    ("limits", "Limitations"),
-    ("memo", "Notes"),
-]
+CARD_FIELDS = disciplines.SOCIAL.card
+MEDICAL_CARD_FIELDS = disciplines.MEDICAL.card
 BIBLIO_LABEL = "Source"
-MATRIX_FIELDS = ["rq", "x", "y", "data", "method", "findings", "limits"]
-MEDICAL_MATRIX_FIELDS = ["rq", "data", "x", "y", "method", "findings", "limits"]
 # 原稿から始めるサーベイ（`new --manuscript`）だけのカードの記入欄: 論文が原稿のどの主張を支える・食い違うか
 ROLE_FIELD = ("role", "Role in the manuscript")
 MANUSCRIPT_CARD_FIELDS = [CARD_FIELDS[0], ROLE_FIELD, *CARD_FIELDS[1:]]
-MEDICAL_MANUSCRIPT_CARD_FIELDS = [MEDICAL_CARD_FIELDS[0], ROLE_FIELD, *MEDICAL_CARD_FIELDS[1:]]
 
 # 確認レベル。キーは状態の判定に使い、表記はサーベイの言語で書く（読むときは両方の言語を受け付ける）
 EVIDENCE_UNCHECKED, EVIDENCE_ABSTRACT, EVIDENCE_FULLTEXT = "unchecked", "abstract", "fulltext"
@@ -103,10 +76,6 @@ EVIDENCE_KEYS = tuple(EVIDENCE_NAMES)
 SCOPE_ROWS = [("question", "Research question"), ("years", "Period"), ("fields", "Fields"),
               ("inclusion", "Inclusion criteria"), ("exclusion", "Exclusion criteria")]
 SCOPE_KEYS = [k for k, _ in SCOPE_ROWS] + ["languages"]   # languages: 文献の言語の制限。決めたときだけレポートに出す
-MATRIX_HEADS = ["Paper", "Journal", "RQ", "X", "Y", "Data / sample", "Identification", "Main findings", "Limitations",
-                "Checked"]
-MEDICAL_MATRIX_HEADS = ["Paper", "Journal", "Question", "Population", "Intervention / exposure", "Outcomes",
-                        "Study design", "Main findings", "Limitations", "Checked"]
 LOG_HEADS = ["Time", "Kind", "Query / target", "Conditions", "Hits", "New candidates"]
 
 _CARD_MARKER = re.compile(r"^<!-- paper: (\S+) -->\s*$")
@@ -148,6 +117,13 @@ def paper_key(record: Dict[str, Any]) -> str:
     return "s2:" + record.get("id", "")
 
 
+def own_arxiv_doi(record: Dict[str, Any]) -> bool:
+    """DOI が、S2 がその論文に付けた arXiv ID のものか（general・cs だけ）。新しい arXiv の論文は OpenAlex にまだ無いことが
+    多いが、ID と題名の組は arXiv から来ているので、DOI の取り違えではない。"""
+    return bool(record.get("venue_only") and record.get("arxiv_id")
+                and (record.get("doi") or "").lower() == f"10.48550/arxiv.{record['arxiv_id']}".lower())
+
+
 def better_record(new: Dict[str, Any], old: Dict[str, Any]) -> bool:
     """同じ論文の新しい書誌情報が、登録済みのものより確かか（掲載版・DOI 照合済み）。"""
     new_tier, old_tier = new["ssci"]["tier"], old["ssci"]["tier"]
@@ -161,7 +137,9 @@ def better_record(new: Dict[str, Any], old: Dict[str, Any]) -> bool:
 def off_field(record: Dict[str, Any], field: str = "social") -> bool:
     """S2 が付けた分野があり、そのどれも検索の分野（social / medical）に入らない。"""
     fields = set(record.get("fields") or [])
-    wanted = MEDICAL_FIELDS if field == "medical" else SOCIAL_FIELDS
+    wanted = S2_FIELDS.get(field)
+    if wanted is None:   # all
+        return False
     return record.get("source") == "SemanticScholar" and bool(fields) and not fields & wanted
 
 
@@ -209,6 +187,21 @@ def display_surname(name: str) -> str:
     if len(words) > 1 and words[-1].lower() in _GROUP_WORDS and "," not in name:
         return " ".join(words)
     return split_name(name)[1].rstrip(".")
+
+
+def display_name(name: str) -> str:
+    """著者名を「名 姓」の並びで示す（姓が 2 語以上の著者は "Audinet de Pieuchon, Nicolas" の形で持っている）。"""
+    parts = [p.strip() for p in name.split(",")]
+    if len(parts) == 2 and all(parts) and parts[1].rstrip(".").lower() not in _NAME_SUFFIXES:
+        return f"{parts[1]} {parts[0]}"
+    return name
+
+
+def _stored_name(name: str) -> str:
+    """直した著者名の持ち方。「名 姓」の並びから姓を読み返せない複合姓は、"姓, 名" のまま持つ。"""
+    first, last = split_name(name)
+    plain = " ".join(x for x in (first, last) if x)
+    return plain if not first or split_name(plain)[1] == last else f"{last}, {first}"
 
 
 def surname(name: str) -> str:
@@ -365,9 +358,9 @@ class Survey:
         if discipline not in DISCIPLINES:
             raise SurveyError(t("the discipline is one of {choices}: {discipline}", choices=" / ".join(DISCIPLINES),
                                 discipline=discipline))
-        medical = discipline == "medical"
+        kind = DISCIPLINES[discipline]
         purpose = DEFAULT_PURPOSE if manuscript else None
-        template = template or template_path(lang, manuscript=bool(manuscript), medical=medical)
+        template = template or template_path(lang, manuscript=bool(manuscript), name=kind.template)
         slug = sanitize_slug(slug) or "survey"
         # やり直し（同じ slug がある）なら版を振る: 20261012_v2_<slug>。日付の直後に置き、一覧で版が見えるようにする
         slug = name_parts(f"00000000_{slug}")[2]   # エージェントが付けた末尾の _v2 は外して数え直す
@@ -384,13 +377,13 @@ class Survey:
             "created": today.isoformat(),
             "lang": lang,
             "depth": depth,
-            "search_field": "medical" if medical else "social",
+            "search_field": kind.search_field,
             "scope": {k: scope.get(k, "") for k in SCOPE_KEYS},
             "next_number": 1,
             "papers": {},
             "searches": [],
         }
-        if medical:   # 社会科学のサーベイの状態ファイルは前のまま
+        if discipline != "social":   # 社会科学のサーベイの状態ファイルは前のまま
             data["discipline"] = discipline
         if manuscript:
             data["manuscript"] = manuscript_ref(manuscript, reports_dir.parent)
@@ -401,8 +394,7 @@ class Survey:
         values = {"topic": topic, "topic_yaml": topic.replace("\\", "\\\\").replace('"', '\\"'),
                   "date": today.isoformat()}
         text = template.read_text(encoding="utf-8")
-        if medical:
-            text = text.replace("  - social-science\n", "  - medicine\n")
+        text = text.replace("  - social-science\n", f"  - {kind.tag}\n" if kind.tag else "")
         reports_dir.mkdir(parents=True, exist_ok=True)
         state_dir.mkdir(parents=True, exist_ok=True)
         md_path.write_text(re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), text),
@@ -495,6 +487,7 @@ class Survey:
     def upsert(self, record: Dict[str, Any], found_by: str, status: str = CANDIDATE,
                reason: str = "") -> Tuple[Dict[str, Any], bool]:
         """候補として登録する。既にあれば（同じ DOI / タイトル）状態は変えず、発見経路だけ追記する。"""
+        self.judge_venue(record)
         existing = self.find(record)
         if existing:
             if found_by not in existing["found_by"]:
@@ -583,7 +576,7 @@ class Survey:
         """書誌情報を差し替える（掲載版の DOI など）。キーが変われば、カードは previous_keys で新しいキーに付け替わる。
         手で直した項目（fix_record）と、確かめて解除した警告は引き継ぐ。"""
         old_key = entry["key"]
-        record = dict(record, **entry.get("fixed", {}))
+        record = self.judge_venue(dict(record, **entry.get("fixed", {})))
         confirmed = (entry.get("confirmed") or {}).get("warnings", [])
         record["warnings"] = [w for w in record.get("warnings", []) if w not in confirmed]
         entry["record"] = record
@@ -603,7 +596,7 @@ class Survey:
         e = self.get(number)
         fields = {k: v for k, v in fields.items() if v not in (None, "", [])}
         if fields.get("authors"):   # "Van de Ven, Andrew H." の形でも受け取る
-            fields["authors"] = [" ".join(x for x in split_name(a) if x) for a in fields["authors"]]
+            fields["authors"] = [_stored_name(a) for a in fields["authors"]]
         for key in ("title", "journal_name", "pages"):
             if fields.get(key):
                 fields[key] = one_line(fields[key])
@@ -658,8 +651,41 @@ class Survey:
                                       "hits": hits, "new": new})
 
     @property
+    def discipline(self) -> disciplines.Discipline:
+        return disciplines.get(self.data.get("discipline"))
+
+    @property
     def medical(self) -> bool:
-        return self.data.get("discipline") == "medical"
+        return self.discipline.pubmed
+
+    def judge_venue(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        """収録リストで判定しない分野（general・cs）の論文に印を付け、掲載の種類だけの判定にする。印は論文に残るので、
+        後で判定し直しても変わらない。"""
+        if self.discipline.indexed is not None:
+            record.pop("s2_conference", None)
+            record.pop("arxiv_id", None)
+            return record
+        if record.get("venue_only"):
+            return record
+        record["venue_only"] = True
+        if self.discipline.preprints:
+            record["preprints_ok"] = True
+        record["ssci"] = ssci.classify_paper(record)
+        if own_arxiv_doi(record):
+            unknown = t("OpenAlex does not know the DOI (verify the DOI)")
+            record["warnings"] = [w for w in record.get("warnings", []) if w != unknown]
+        venue = record.get("s2_conference")
+        if venue and record["ssci"]["status"] in (ssci.PREPRINT, ssci.UNREVIEWED, ssci.UNKNOWN):
+            # 掲載版の DOI が無い学会（ICLR など）の論文は、OpenAlex では arXiv のプレプリントになっている
+            record.update(journal_name=venue, source_type="conference", publication_types=["Conference"], issns=[],
+                          volume="", issue="", pages="")
+            gone = t("S2 gives the journal as \"{journal}\", but the DOI is a working paper / preprint version "
+                     "(find the DOI of the published version)", journal=venue)
+            record["warnings"] = [w for w in record.get("warnings", []) if w != gone]
+            record.setdefault("notes", []).append(
+                t("Presented at {venue} according to Semantic Scholar; the DOI is the arXiv version", venue=venue))
+            record["ssci"] = ssci.classify_paper(record)
+        return record
 
     @property
     def search_field(self) -> str:
@@ -807,13 +833,12 @@ class Survey:
     @property
     def card_spec(self) -> List[Tuple[str, str]]:
         """このサーベイのカードの記入欄。原稿から始めるサーベイには「原稿での役割」がある。"""
-        if self.medical:
-            return MEDICAL_MANUSCRIPT_CARD_FIELDS if self.manuscript else MEDICAL_CARD_FIELDS
-        return MANUSCRIPT_CARD_FIELDS if self.manuscript else CARD_FIELDS
+        card = self.discipline.card
+        return [card[0], ROLE_FIELD, *card[1:]] if self.manuscript else card
 
     @property
     def matrix_fields(self) -> List[str]:
-        return (["role"] if self.manuscript else []) + (MEDICAL_MATRIX_FIELDS if self.medical else MATRIX_FIELDS)
+        return (["role"] if self.manuscript else []) + self.discipline.matrix
 
     @property
     def archived(self) -> str:
@@ -971,12 +996,65 @@ class Survey:
         none_yet = "*" + tl(lang, "(No included papers yet)") + "*"
         rendered = {
             "scope": render_scope(self.data, lang),
-            "matrix": render_matrix(included, fields, labels, lang, role=bool(self.manuscript), medical=self.medical),
+            "matrix": render_matrix(included, fields, labels, lang, role=bool(self.manuscript),
+                                    discipline=self.discipline),
             "papers": "\n\n".join(card_texts) if card_texts else none_yet,
             "references": render_references(included, labels, lang),
             "log": render_log(self.data, self.papers, lang),
         }
         return replace_blocks(md, rendered)
+
+
+_SECTION_RE = re.compile(r"^## +(.+?)\s*$", re.M)
+
+
+def sections_of(md: str) -> List[Dict[str, Any]]:
+    """レポートの章（## の見出し）。managed は管理ブロックを含む章で、文章は書き込めない。"""
+    heads = list(_SECTION_RE.finditer(md))
+    out = []
+    for i, m in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(md)
+        number = re.match(r"(\d+)\.", m.group(1))
+        out.append({"number": int(number.group(1)) if number else None, "title": m.group(1),
+                    "start": m.end(), "end": end, "managed": "<!-- BEGIN " in md[m.end():end]})
+    return out
+
+
+def find_section(md: str, ref: str) -> Dict[str, Any]:
+    """章を番号か、見出しの一部で引く。"""
+    ref = ref.strip()
+    found = [s for s in sections_of(md) if (str(s["number"]) == ref if ref.isdigit() else ref.lower() in s["title"].lower())]
+    if len(found) != 1:
+        raise SurveyError(t("No single section matches \"{ref}\". The sections: {titles}", ref=ref,
+                            titles=" / ".join(s["title"] for s in sections_of(md))))
+    return found[0]
+
+
+def section_text(md: str, section: Dict[str, Any]) -> str:
+    """章の文章（見出しの直後の印と書き方の説明を除く）。"""
+    return _split_guide(md[section["start"]:section["end"]])[1].strip()
+
+
+def _split_guide(body: str) -> Tuple[str, str]:
+    """章の中身を、初めにあるコメント（priorwork:synthesis の印と「書く内容」）と、その後に分ける。"""
+    m = re.match(r"\s*(?:<!--(?! *priorwork:ignore).*?-->\s*)*", body, re.S)
+    return body[:m.end()].strip(), body[m.end():]
+
+
+def with_section(md: str, section: Dict[str, Any], text: str) -> str:
+    """章の文章を差し替えたレポート。見出しと、その直後の印・説明は残す。"""
+    if section["managed"]:
+        raise SurveyError(t("The section \"{title}\" is regenerated by priorwork, so text cannot be written into it",
+                            title=section["title"]))
+    text = text.strip()
+    if _SECTION_RE.search(text) or re.search(r"^# ", text, re.M):
+        raise SurveyError(t("The text may not hold a heading of level 1 or 2 (use ### inside a section): give one section at "
+                            "a time, without its heading"))
+    if re.search(r"<!-- (?:BEGIN|END) ", text):
+        raise SurveyError(t("The text may not hold the marks of a managed block (<!-- BEGIN … -->)"))
+    guide = _split_guide(md[section["start"]:section["end"]])[0]
+    parts = "\n".join(x for x in (guide, text) if x)
+    return md[:section["start"]] + "\n" + parts + "\n\n" + md[section["end"]:]
 
 
 def manuscript_ref(path: str, root: Path) -> str:
@@ -1073,7 +1151,8 @@ def parse_cards(papers_block: str) -> Dict[str, str]:
 
 def _field_stems() -> List[Tuple[str, str]]:
     """(ラベルの括弧前の部分, キー)。両方の言語。長いものから照合する（"RQ" と "Data" などの前方一致の取り違え防止）。"""
-    stems = {(_label_stem(tl(lang, label)), key) for key, label in [*MANUSCRIPT_CARD_FIELDS, *MEDICAL_CARD_FIELDS]
+    stems = {(_label_stem(tl(lang, label)), key)
+             for key, label in [ROLE_FIELD, *(f for d in DISCIPLINES.values() for f in d.card)]
              for lang in i18n.LANGS}
     return sorted(stems, key=lambda s: -len(s[0]))
 
@@ -1226,7 +1305,10 @@ def render_scope(data: Dict[str, Any], lang: str) -> str:
     lines.append(f"- **{tl(lang, 'Depth')}**: {depth} — {tl(lang, DEPTHS[depth])}")
     field = data.get("search_field", "all")
     lines.append(f"- **{tl(lang, 'Fields searched')}**: {field} — {tl(lang, SEARCH_FIELDS[field])}")
-    if data.get("discipline") == "medical":
+    if disciplines.get(data.get("discipline")).indexed is None:
+        lines.append(f"- **{tl(lang, 'Basis of the journal status')}**: "
+                     + tl(lang, "the kind of publication only (journal article, conference paper, …); no journal list is checked"))
+    elif data.get("discipline") == "medical":
         lines.append(f"- **{tl(lang, 'Basis of the journal status')}**: {medical_text}")
         kind = tl(lang, "narrative review prepared with an AI agent; not a systematic review and not clinical guidance")
         lines.append(f"- **{tl(lang, 'Kind of review')}**: {kind}")
@@ -1236,11 +1318,12 @@ def render_scope(data: Dict[str, Any], lang: str) -> str:
 
 
 def render_matrix(included: List[Dict[str, Any]], fields: Dict[str, Dict[str, str]],
-                  labels: Optional[Dict[str, str]], lang: str, role: bool = False, medical: bool = False) -> str:
+                  labels: Optional[Dict[str, str]], lang: str, role: bool = False,
+                  discipline: disciplines.Discipline = disciplines.SOCIAL) -> str:
     """比較マトリクス。role（原稿から始めるサーベイ）なら、雑誌の次に「役割」の列を置く。"""
     labels = labels or {}
-    heads = [tl(lang, h) for h in (MEDICAL_MATRIX_HEADS if medical else MATRIX_HEADS)]
-    keys = MEDICAL_MATRIX_FIELDS if medical else MATRIX_FIELDS
+    heads = [tl(lang, h) for h in discipline.heads]
+    keys = discipline.matrix
     if role:
         heads.insert(2, tl(lang, "Role"))
         keys = ["role", *keys]
@@ -1276,7 +1359,7 @@ def render_references(included: List[Dict[str, Any]], labels: Optional[Dict[str,
             vol += f", {r['pages']}"
         link = f"https://doi.org/{r['doi']}" if r.get("doi") else (r.get("url") or "")
         year = labels.get(e["key"]) or r.get("year") or "n.d."
-        lines.append(f"- {', '.join(r['authors']) or 'Unknown'} ({year}). {one_line(r['title'])}. "
+        lines.append(f"- {', '.join(display_name(a) for a in r['authors']) or 'Unknown'} ({year}). {one_line(r['title'])}. "
                      f"*{r.get('journal_name') or 'N/A'}*{vol}. {link}")
     return "\n".join(lines)
 

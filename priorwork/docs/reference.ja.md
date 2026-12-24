@@ -84,8 +84,9 @@ my-surveys/
 
 - `--slug` は英語のファイル名（`minimum_wage_employment`）。レポートは `reports/YYYYMMDD_<slug>.md` になる。同じ slug の2つ目は `YYYYMMDD_v2_<slug>` と番号が付く。
 - `--by` は書いたモデルを記録する（監査は同じモデルを断る）。
-- `--search-field social|medical|all`: その分野の外の検索結果を除く（既定は `social`。医学のサーベイでは `medical`）。
+- `--search-field social|medical|cs|all`: その分野の外の検索結果を除く（既定は `social`。医学のサーベイでは `medical`）。
 - `--discipline medical`（`new` のみ）: 臨床のサーベイ。[2.4](#24-医学のサーベイ) を参照。
+- `--discipline cs` か `general`（`new` のみ）: 情報科学・AI、またはほかの分野のサーベイ。[2.6](#26-ほかの分野のサーベイ) を参照。
 - `--languages "..."`: ある言語の文献を対象外にするとき（例: 「英語のみ。日本語の文献は対象外」）に書く。レポートの範囲に出る。書かなければ何も出ない。
 
 ### 2.2 進め方と深さ
@@ -148,6 +149,25 @@ my-surveys/
 - `status` が一覧し、それらのブランチを「ほかのブランチ」から外す。
 - `--remove` は、未コミットの変更や未 push のコミットがあれば断る。`--force` を付けると、それらは失われる。
 
+### 2.6 ほかの分野のサーベイ
+
+`./priorwork new "<テーマ>" --slug <slug> --discipline general` で、自然科学・工学などのサーベイを、`--discipline cs` で情報科学・AI のサーベイを作る。後からは変えられない。
+
+| | `general` | `cs` |
+| :--- | :--- | :--- |
+| 検索で残す分野 | すべて | 情報科学・数学・工学（`--search-field cs`） |
+| プレプリント | 除く（`--include-preprints` で残す） | 📝 プレプリントとして残す |
+| カードのキー | `rq`（問い）、`data`（対象・データ）、`method`（方法）、`findings`、`limits`、`memo` | `rq`（課題）、`method`（手法）、`data`（データ・ベンチマーク）、`x`（比較対象）、`findings`、`limits`、`code`（コードの公開先）、`memo` |
+| レポート | 主な研究の流れ、方法とデータ | 主なアプローチ、ベンチマークと評価 |
+
+どちらでも:
+
+- 検索は Semantic Scholar。書籍と掲載先の分からない論文は除き、`--include-preprints` で残す。
+- **雑誌:** 収録リストで判定しない。📄 学術誌の論文・🎤 学会論文・📕 書籍や書籍の章・❌ プレプリントの別だけを示す。学術誌と学会は同じ順位なので、結果は被引用数で並ぶ。`--ssci-only` は断る。
+- DOI の無い論文が arXiv にあれば、arXiv の DOI を付ける。DOI を付けない学会（ICLR など）で発表されたと Semantic Scholar にある論文は学会論文とし、DOI は arXiv 版のものだという ℹ️ を付ける。OpenAlex にまだ無い arXiv の DOI は警告しない。
+- `check` は、採用したプレプリントを INFO で挙げる。
+- 人文学は収録が薄い。書籍や英語以外の文献はデータベースに無いことが多い。
+
 ---
 
 ## 3. 文献を探す
@@ -161,7 +181,7 @@ my-surveys/
 ```
 
 - 既定は Semantic Scholar の関連度検索。`--bulk`: `+`（かつ）、`|`（または）、`-`（除く）、`"句"`、被引用の多い順（`AND`・`OR`・`NOT` はこれに直す）。
-- `--sort citations|relevance|recent|cpy`、`--year`、`--journal`（正式名か ISSN。繰り返せる）、`--ssci-only`（`--indexed-only` とも書ける。医学のサーベイでは MEDLINE と SCIE）、`--field social|medical|all`、`--source auto|pubmed|s2`、`--limit N`（full のサーベイに入れるときは既定 25、ほかは 10）、`--include-preprints`（本・ワーキングペーパー・プレプリント・掲載先不明は既定で除く）。
+- `--sort citations|relevance|recent|cpy`、`--year`、`--journal`（正式名か ISSN。繰り返せる）、`--ssci-only`（`--indexed-only` とも書ける。医学のサーベイでは MEDLINE と SCIE）、`--field social|medical|cs|all`、`--source auto|pubmed|s2`、`--limit N`（full のサーベイに入れるときは既定 25、ほかは 10）、`--include-preprints`（本・ワーキングペーパー・プレプリント・掲載先不明は既定で除く）。
 - DOI・掲載誌・ISSN は OpenAlex で照合する。ワーキングペーパーと掲載版が両方見つかれば、掲載版だけを残す。
 - `--journal` を付けると、Semantic Scholar（`venue` で絞る）**と** OpenAlex（誌名か ISSN から引いた誌の source ID で絞る）の両方で探す。Semantic Scholar は誌名（venue）を持たない論文が多く、venue での絞り込みから黙って落ちる。OpenAlex の結果のうち Semantic Scholar に無かったものを足し（DOI で重複を除く。`--bulk` なら被引用数で並べ直し、それ以外は Semantic Scholar の順を保って、足した論文を OpenAlex での順位の位置に差し込む）、足した件数をお知らせに出す。`--journal` のときは SSCI 判定で並べ直さない（誌が同じなので）。どちらで見つかったかは各レコードの `found_in` に（一覧では「見つけた所: S2 / OpenAlex / S2 + OpenAlex」）、検索ログには `openalex`（`used` / `failed`）と `openalex_added` が残る。OpenAlex が失敗したら、お知らせを出して Semantic Scholar の結果だけを返す。`--journal` が無ければ OpenAlex では検索しない（キーワード検索の精度が低い）。
 - 雑誌の論文なのに DOI がプレプリント・WP のもの（OSF・SocArXiv・SSRN・arXiv・NBER など）か OpenAlex の知らないものは、題名で OpenAlex を引く（誌の source ID か ISSN も添える）。雑誌版が一致すれば（`same_title`、年の差 ±2 以内）その DOI と書誌情報に替え、元の DOI を `preprint_doi` に残し、注記（ℹ️、`notes`）を付ける。一致しなければ警告のまま。1 回の検索で 10 件まで引く。
@@ -192,6 +212,8 @@ my-surveys/
 `fix` は、ワーキングペーパーの DOI を掲載版のものに替え、著者・年・題・誌名・ページを直し、確かめた警告を（何を確かめたかとともに）解除する。掲載された論文にデータベースが WP のシリーズ（SSRN）を誌名として返したときは誌名を、1 ページだけの範囲（`145-145`）を返したときはページを直す。`--id` で別の DOI が返ってきたら、データベースが 2 つの版を 1 本として持っている。`fix` はそれを知らせる。
 
 年は、オンラインで先に公開された年ではなく掲載号の年で引く。`add` と `include` は、巻のある論文の年を掲載号の年に直す（元の年は `online_year` に残る）。`check` はまだ食い違う採用論文を知らせ、`fix SURVEY --issue-years` がそれをまとめて直す（1 本ずつの `fix --year` と同じ。`--dry-run` で先に一覧を見る）。DOI の題が副題だけ違うものは ERROR でなく INFO、OpenAlex が DOI を知らないものは WARN にする（`priorwork get <DOI>` で確かめてから `fix --confirm`）。
+
+2 語以上の姓は `"Audinet de Pieuchon, Nicolas"` の形で渡すと、姓の全体が残る。
 
 原典と突き合わせて誤りと分かった論文の WARN（本文のテキストが取りこぼした表にあるカードの数値など）は、`fix SURVEY N --confirm-warning "<WARN の文言の一部。数値など>" --reason "<確かめたこと>"` で記録する。以後の `check` は、#N についての WARN のうちその文言を含むものを出さず、外した件数を知らせる。`--reason ""` で記録を消す。ERROR はこの方法では外せない。
 
@@ -244,7 +266,7 @@ my-surveys/
 ./priorwork card SURVEY 3 --set evidence=fulltext rq="..." findings="..."
 ```
 
-- キー: `evidence`（`unchecked`・`abstract`・`fulltext`）、`rq`、`x`、`y`、`data`、`method`、`findings`、`limits`、`memo`、原稿から始めたサーベイでは `role`（原稿での役割）。値の中の改行は、欄の下の箇条書きになる。
+- キー: `evidence`（`unchecked`・`abstract`・`fulltext`）、`rq`、`x`、`y`、`data`、`method`、`findings`、`limits`、`memo`（ほかの種類のサーベイでは名前が変わり、無い欄もある: [2.4](#24-医学のサーベイ)、[2.6](#26-ほかの分野のサーベイ)）、原稿から始めたサーベイでは `role`（原稿での役割）。値の中の改行は、欄の下の箇条書きになる。
 - 欄の**1行目**は比較マトリクスに入るので、短い1文にする。
 - 要旨か本文に書かれていることだけ。無ければ「記載なし」。レポートの言語で書き、用語は原語を括弧で添える。
 - `fulltext` では、データ・識別・主な結果にページ（`(p. 12)`）を付ける。本文に改ページが無いときは「(ページ未確認)」。
@@ -267,8 +289,10 @@ my-surveys/
 - **`--all`** は、本文の無い採用論文の本文を順に取り、前に見つからなかったものも取り直す（その後でユーザーが PDF を Zotero に足していることがある）。1 本ごとに保存するので、途中で止まっても取った分は残る。
 - **カードを並列で書く。** `status SURVEY --json` の `"cards": {"workers", "model", "batch"}`（`PRIORWORK_CARD_WORKERS` は 1〜4、既定 1。`PRIORWORK_CARD_MODEL` は `same` か `sonnet`。ワークスペースの `.env` に置き、設定のページでは「カードの記入」）。2 以上なら、スキル `priorwork-extract` が `--all` で本文を取り、最大 `workers` 個のサブエージェントに `batch`（5）本ずつ渡す。サブエージェントは読むだけでカードの値を返し、元のエージェントが組ごとに `card --set` で書く。サーベイを書き換える命令はそのサーベイに鍵を掛けるので、書き込みどうしは互いを待つ。
 - **ファイル全体でなく、部分ごとに読む**（論文 1 本でおよそ 2 万トークン）。参照文献の節は別に分ける（`<ファイル>.refs.txt`）。その後ろの付録は残す。`--outline`・`--pages`・`--grep` は保存した本文を読み、取り直さない。これより前に保存した本文も、こうして読むときに分ける。
+- **印刷されたページ番号。** PDF の各ページに続き番号が印刷されていれば、出力と `--outline` が、PDF のページと印刷されたページの対応を示す。掲載版なら印刷された番号で書く。
 - **ほかのサーベイの本文を使う。** ワークスペースのほかのサーベイに同じ論文の本文（欠けておらず WP 版でないもの）があれば、`fulltext` はそれを使う。`--refresh` で取り直す。
 - **PDF の読み取り。** Docling を入れると（`pip install "priorwork[docling]"`。PyTorch ごと入るので 1〜2 GB）、手元のレイアウトのモデルが PDF を Markdown にする: 表は表のまま、見出しに印が付き、ページのヘッダー・フッターは除かれる。CPU で 1 ページ 2〜3 秒ほどかかり、API キーは要らない。ページの区切りは pypdf と同じく `=== page N ===`。`PRIORWORK_PDF_ENGINE=pypdf|docling` で固定できる（既定は `auto`）。Docling で読めない PDF は pypdf で読む。どちらを使うかは `doctor` に出る。
+- **文字コードの並び。** 古い PDF には、文字がコード（`/C67/C111/C114…`）で取れるものがある。本文を保存するときに文字へ戻す（単語の間の空白は無いことがある）。0.2.8 より前に保存した本文は `--refresh` で取り直す。
 - **スキャンした PDF（ページの画像だけ）は、Refolio で文字認識（OCR）して読む。** Refolio はファミリーの PDF の道具（`pip install "priorwork[ocr]"` で `refolio>=0.1.6` が入る）。`fulltext` は `refolio text --json` を動かし、ページごとに、文字層があればそれを、無ければ NDLOCR-Lite（手元の文字認識。日本語や古い印刷物に強い。`refolio setup --ocr` で入れる。約 0.5 GB）で、それも無ければ手元の視覚モデルで読む。Refolio が無ければ、入れ方を示す。情報には `"ocr": "refolio"` と出て、出力は文字や数字の読み違いがありうると知らせる。数字は PDF のページで確かめる。`ZOTERO_WRITE=1` で論文が Zotero にあれば、その本文を `<PDF の名前>_ocr.md` としてアイテムに添付し（タグ `priorwork:ocr`。メモには何で読んだかを書く）、サーベイの Zotero への書き込みとして記録する（`zotero --undo` でごみ箱へ）。次からは、どのマシンでも、`fulltext` がその添付を読み（`"ocr": "zotero"`）、文字認識し直さない。WebDAV のときは、WebDAV のアカウントが共有にファイルを作れることが要る（Nextcloud なら、共有に「作成」と「編集」の権限を付ける）。書き込めなければ何も足さず、本文は手元のキャッシュにだけ残る。足せなかったことは結果（`"zotero_attachment_error"`）にも残し、出力の最後に示す。
 - **`--ocr` で文字認識を強制する。** 文字の層があっても化けている PDF（出版社の古い OCR、日本語の文字コードの崩れ）では、Refolio がページの画像を読み、層も前の `_ocr.md` も使わない。`--ocr`（`--ocr ndlocr`）は NDLOCR-Lite、`--ocr ai` は手元の AI。1 本に数分かかるので、本文が読めないときだけ使う。`check` は、保存した本文が文字認識していない画像だけの採用論文を挙げる（0.2.5 より前に取ったもので、見逃しがあった）。`--refresh` で取り直す。
 - **手元の視覚モデル。** このマシンの設定（下）の `AI_URL`（OpenAI 互換のサーバー。Ollama・LM Studio・llama.cpp の server・vLLM など。例: `http://localhost:11434/v1`）と `AI_MODEL`（視覚モデル）。Octavo・Refolio と同じもの。Priorwork はこれを Refolio に渡す（`--ai-url`・`--ai-model`、`AI_ALLOW` からは `--ai-allow`。localhost のほかに手元とみなすホスト）。Refolio はそうした手元のホストにしかページを送らない。API キーは送らず、読まない。`AI_TIMEOUT` は 1 ページを待つ秒数（既定 600）。`doctor` はスキャンした PDF を何で読むかを示し、接続の確認ではサーバーにモデルの一覧を問い合わせる（`GET <url>/models`）。
@@ -282,8 +306,13 @@ my-surveys/
 まとめが先に来る: 背景（1）、理論の系譜・手法・合意と論争・空白（2〜5。主張ごとに採用論文を引く）、利用者の研究への仮説と含意（6。先行研究とは分ける）。そのあとに比較マトリクス・カード・参考文献（自動）。Mermaid の図（```` ```mermaid ````）は HTML で描かれる。
 
 ```bash
-./priorwork render SURVEY     # 管理ブロックを作り直す
+./priorwork section SURVEY                     # 章の一覧
+./priorwork section SURVEY 2                   # 2 章の文章（見出しの一部でもよい）
+./priorwork section SURVEY 2 --file text.md    # 文章を差し替える（- なら標準入力から）
+./priorwork render SURVEY                      # 管理ブロックを作り直す
 ```
+
+`section --file` は、見出しとその下のコメント（書く内容・まとめの節の印）を残し、ほかを差し替える。文章は章の見出しを除いて渡し、中の見出しは `###` にする。priorwork が作り直す章（範囲・マトリクス・カード・参照文献・記録）には書けない。
 
 ### 6.2 検査
 
@@ -300,11 +329,14 @@ my-surveys/
 | 採用論文の ⚠️、OpenAlex での DOI とタイトルの一致 | ERROR |
 | カードの確認レベル、未記入の欄 | WARN |
 | `fulltext` のカード: 本文に無い数値、論文に無いページ、ページ無し、本文未取得 | WARN |
+| PDF に印刷されたページ番号が登録のページと合わない | WARN |
 | レポートの言語で書かれていないカード | WARN |
 | 論文を引いていないまとめの節、食い違う採用数 | WARN |
 | Zotero に無い採用論文 | WARN |
 | レポートが状態ファイルと一致しているか | WARN |
 | 未選別の候補、SSCI 以外の採用論文、組織名・図表番号とみなした引用 | INFO |
+
+数は書き方が違っても同じとみなす: 1300万 と 13 million、10月 と October、30 と thirty。`cs` の要旨だけのカードでは、`code` が空でも知らせない。Octavo のプロジェクトの `.bib` に無い論文は、サーベイではなく Octavo の側で直すもので、WARN にもそう出る。
 
 引用でないものは、レポートに書いて外せる:
 
@@ -452,11 +484,11 @@ SSCI の表示: ✅ リストで確認、🟡 約 100 誌の組み込みのリ�
 ./priorwork worktree [--remove NAME [--force]]
 ./priorwork status [SURVEY] [--archived]
 ./priorwork new "<topic>" --slug <slug> --by "<model>" [--mode standard|auto|manual] [--depth quick|full] [--manuscript PATH] [--question ... --years ... --fields ... --inclusion ... --exclusion ...]
-./priorwork scope SURVEY [--question ...] [--mode ...] [--go-on] [--depth ...] [--search-field social|medical|all] [--manuscript PATH] [--octavo PATH] [--unlink-octavo PATH] [--languages "..."] [--by "<model>"]
+./priorwork scope SURVEY [--question ...] [--mode ...] [--go-on] [--depth ...] [--search-field social|medical|cs|all] [--manuscript PATH] [--octavo PATH] [--unlink-octavo PATH] [--languages "..."] [--by "<model>"]
 ./priorwork archive SURVEY [--undo]
 ./priorwork read PATH [--out FILE]
 ./priorwork requests [ID] [--done --survey SURVEY | --decline --note "..."]
-./priorwork search "<query>" [--into SURVEY] [--bulk] [--sort citations|relevance|recent|cpy] [--year 2010-2024] [--journal "<name>" ...] [--ssci-only] [--field social|medical|all] [--limit N]
+./priorwork search "<query>" [--into SURVEY] [--bulk] [--sort citations|relevance|recent|cpy] [--year 2010-2024] [--journal "<name>" ...] [--ssci-only] [--field social|medical|cs|all] [--limit N]
 ./priorwork snowball SURVEY [--direction both|references|citations] [--limit N] [--min-links N]
 ./priorwork list SURVEY [--status candidate maybe included excluded] [--abstract]
 ./priorwork include|exclude|maybe SURVEY N... --reason "..."
@@ -466,6 +498,7 @@ SSCI の表示: ✅ リストで確認、🟡 約 100 誌の組み込みのリ�
 ./priorwork fix SURVEY [N] --issue-years [--dry-run]
 ./priorwork fix SURVEY N --confirm-warning TEXT --reason "..."
 ./priorwork card SURVEY N [--set KEY=VALUE ...]
+./priorwork section SURVEY [N [--file PATH]]
 ./priorwork fulltext SURVEY --all [--refresh]
 ./priorwork fulltext SURVEY N [--pdf PATH] [--refresh] [--ocr [ndlocr|ai]] | --outline | --pages N-M | --grep WORDS [--context N] | --references
 ./priorwork render SURVEY

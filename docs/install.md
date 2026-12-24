@@ -34,7 +34,7 @@ All optional, in **Settings** (the gear in the sidebar). See [the guide](https:/
 | :--- | :--- |
 | A free [Semantic Scholar API key](https://www.semanticscholar.org/product/api#api-key-form) | recommended: without one, searches often fail on the rate limit |
 | Zotero | collect the included papers, and read full texts from your PDFs |
-| The SSCI list from Clarivate's [Master Journal List](https://mjl.clarivate.com/) | settles which journals are in the SSCI |
+| The SSCI list from Clarivate's [Master Journal List](https://mjl.clarivate.com/) | for the social sciences: settles which journals are in the SSCI |
 | For medical surveys: a free NCBI key, the SCIE list | a faster PubMed, and ✅ SCIE |
 
 ## 5. Updating

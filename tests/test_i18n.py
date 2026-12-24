@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from priorwork import cli, i18n, ssci, survey
+from priorwork import cli, disciplines, i18n, ssci, survey
 from priorwork.i18n import t, tl
 from priorwork.lang_ja import MESSAGES
 
@@ -30,9 +30,10 @@ def used_messages():
     found |= {ln for ln in cli.USAGE_LINES if ln}
     found |= {h for _, h in cli.STATUS_COMMANDS + cli.LINK_COMMANDS}
     found |= set(survey.STATUS_NAMES.values()) | set(survey.DEPTHS.values()) | set(survey.SEARCH_FIELDS.values()) | set(survey.EVIDENCE_NAMES.values())
-    found |= {label for _, label in survey.MANUSCRIPT_CARD_FIELDS + survey.MEDICAL_CARD_FIELDS + survey.SCOPE_ROWS}
-    found |= set(survey.MEDICAL_MATRIX_HEADS)
-    found |= set(survey.MATRIX_HEADS) | set(survey.LOG_HEADS) | {survey.BIBLIO_LABEL}
+    found |= {label for _, label in [survey.ROLE_FIELD] + survey.SCOPE_ROWS}
+    for d in disciplines.DISCIPLINES.values():
+        found |= {label for _, label in d.card} | set(d.heads)
+    found |= set(survey.LOG_HEADS) | {survey.BIBLIO_LABEL}
     found |= set(ssci.BADGE.values())
     return found
 

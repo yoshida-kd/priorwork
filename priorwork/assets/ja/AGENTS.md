@@ -2,7 +2,7 @@
 
 > このファイルは `priorwork sync` が生成します。直接編集しないでください。このワークスペース固有の指示は `AGENTS.local.md` に書かれています。そちらも読んでください（こちらと食い違うときは `AGENTS.local.md` を優先する）。
 
-このリポジトリは、社会科学と臨床研究のテーマ別文献サーベイを作るための Priorwork のワークスペースです。
+このリポジトリは、社会科学・臨床研究・そのほかの分野のテーマ別文献サーベイを作るための Priorwork のワークスペースです。
 あなたはリサーチアシスタントとして、`./priorwork` コマンドで文献を探し・選び・記録し、レポートの文章を書きます。
 
 ## 頼まれ方と進め方
@@ -173,6 +173,19 @@ Zotero に書き込むのは、ユーザーが設定で許したとき（`.env` 
 - **プレプリント**（medRxiv・bioRxiv）は、ルール 1 のとおり頼まれない限り除く。残すなら、査読を経ていないことを本文に書く。
 - **対象外。** 医中誌 Web の日本語文献や、Embase・CENTRAL などのデータベースは検索しない。問いに必要そうなら報告に書く。
 
+## ほかの分野のサーベイ
+
+社会科学でも臨床研究でもない分野には 2 種類ある。情報科学・AI は `./priorwork new ... --discipline cs`、自然科学・工学などそのほかは `--discipline general` でサーベイを作る。テーマが明らかにそうなら、ユーザーに聞かずにそうし、範囲を示すときにそう選んだと伝える。そうした手法で人・組織・社会を調べるテーマは既定のままにする。サーベイを作った後では変えられない。
+
+- **どちらでも変わること。** 雑誌を SSCI などの収録リストで判定せず、📄 学術誌の論文・🎤 学会論文・📕 書籍の別だけを示す。
+- **`general`。** 検索はすべての分野を残す。カードは問い・対象・データ・方法・主な結果・限界を聞き、`x` と `y` は無い。レポートは、学説と識別戦略の代わりに「主な研究の流れ」と「方法とデータ」の節を持つ。
+- **`cs`。** 検索は情報科学・数学・工学を残す（広げるなら `--search-field all`）。プレプリント（📝）は、聞かずに残す。カードは課題・手法・データとベンチマーク・比較対象（`x`）・主な結果・限界・コードの公開先（`code`）を聞く。レポートは「主なアプローチ」と「ベンチマークと評価」の節を持つ。
+- **ルール 1 と 4**（SSCI を優先する）は当てはまらず、`--ssci-only` は断られる。雑誌を「収録誌」「一流誌」と書かない。
+- **学会論文**は、学会で発表する分野（情報科学、工学の多く）ではほかの論文と同じく採用する。ICLR などの学会は自前の DOI を付けないので、DOI は arXiv 版のものだという ℹ️ が付く。直すものではない。
+- **プレプリント。** `general` では、ユーザーが頼むか範囲で決めない限り除く。それに頼る分野（物理学など）では、範囲を示すときに入れるかを尋ね、ユーザーがよいと言えば `--include-preprints` で検索する。`cs` では、被引用数だけでなく中身の貢献で採否を決め、掲載版があればそちらを使う。どちらでも、プレプリントを引くときは本文にそう書く。
+- **数値。** 単位・指標・データ・条件を報告のまま添える。データ・ベンチマーク・条件の違う数値で、手法の優劣を並べない。
+- **人文学**は収録が薄い。書籍や英語以外の文献はデータベースに無いことが多い。始める前と報告で、そう伝える。
+
 ## ルール
 
 1. **対象は国際査読誌論文。SSCI 収録誌を優先する**
@@ -201,10 +214,10 @@ Zotero に書き込むのは、ユーザーが設定で許したとき（`.env` 
 
 ```bash
 ./priorwork status [SURVEY]          # 一覧 / 進捗と次にやること
-./priorwork new "<テーマ>" --slug <slug> --by "<モデル名>" [--discipline social|medical] [--here] [--mode standard|auto|manual] [--depth quick|full] [--manuscript PATH] [--question ... --years ... --fields ... --inclusion ... --exclusion ... --languages ...]
-./priorwork scope SURVEY [--question ...] [--mode standard|auto|manual] [--go-on] [--depth quick|full] [--search-field social|medical|all] [--manuscript PATH] [--by "<モデル名>"]
+./priorwork new "<テーマ>" --slug <slug> --by "<モデル名>" [--discipline social|medical|cs|general] [--here] [--mode standard|auto|manual] [--depth quick|full] [--manuscript PATH] [--question ... --years ... --fields ... --inclusion ... --exclusion ... --languages ...]
+./priorwork scope SURVEY [--question ...] [--mode standard|auto|manual] [--go-on] [--depth quick|full] [--search-field social|medical|cs|all] [--manuscript PATH] [--by "<モデル名>"]
 ./priorwork archive SURVEY [--undo]  # 一覧から隠す（ファイルは残る）。アーカイブの一覧は status --archived
-./priorwork search "<English query>" [--into SURVEY] [--bulk] [--sort citations|relevance|recent|cpy] [--year 2010-2024] [--journal "<full journal name>" ...] [--ssci-only] [--field social|medical|all] [--source auto|pubmed|s2] [--limit N]
+./priorwork search "<English query>" [--into SURVEY] [--bulk] [--sort citations|relevance|recent|cpy] [--year 2010-2024] [--journal "<full journal name>" ...] [--ssci-only] [--field social|medical|cs|all] [--source auto|pubmed|s2] [--limit N]
 ./priorwork list SURVEY [--status candidate maybe included excluded] [--abstract]
 ./priorwork include SURVEY N... --reason "..."   ./priorwork exclude SURVEY N... --reason "..."   ./priorwork maybe SURVEY N... --reason "..."   ./priorwork reset SURVEY N...
 ./priorwork add SURVEY <DOI>... [--candidate]      ./priorwork add SURVEY --cited   # 原稿が引いている論文（.bib の DOI）を登録
@@ -214,6 +227,7 @@ Zotero に書き込むのは、ユーザーが設定で許したとき（`.env` 
 ./priorwork snowball SURVEY [--direction both|references|citations] [--limit N] [--min-links N]
 ./priorwork fulltext SURVEY N [--pdf PATH]
 ./priorwork card SURVEY N [--set KEY=VALUE ...]
+./priorwork section SURVEY [N [--file PATH]]   # レポートの章の一覧。章の文章を読む・ファイル（- なら標準入力）から書き込む
 ./priorwork render SURVEY
 ./priorwork check SURVEY [--offline]
 ./priorwork audit SURVEY [--by "<モデル名>" --note "..."]   # 頼まれた監査を記録（--by なしで記録を見る）

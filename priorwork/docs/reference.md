@@ -92,8 +92,9 @@ Most commands print JSON with `--json`.
 - `--slug` is an English file name (`minimum_wage_employment`); the report is
   `reports/YYYYMMDD_<slug>.md`. A second survey with the same slug is numbered `YYYYMMDD_v2_<slug>`.
 - `--by` records the model that wrote it (the audit refuses the same model).
-- `--search-field social|medical|all`: drop results outside that field (default `social`; `medical` in a medical survey).
+- `--search-field social|medical|cs|all`: drop results outside that field (default `social`; `medical` in a medical survey).
 - `--discipline medical` (only on `new`): a clinical survey. See [2.4](#24-medical-surveys).
+- `--discipline cs` or `general` (only on `new`): a survey in computer science and AI, or in another field. See [2.6](#26-surveys-in-other-fields).
 - `--languages "..."`: when the survey leaves out literature in some languages (e.g. "English only;
   Japanese-language studies left out"), say so here; the report's scope states it. Unset, nothing is
   shown.
@@ -159,6 +160,25 @@ surveys.
 - `status` lists them, and leaves their branches out of "On other branches".
 - `--remove` refuses while there are uncommitted changes or commits not pushed. `--force` throws them away.
 
+### 2.6 Surveys in other fields
+
+`./priorwork new "<topic>" --slug <slug> --discipline general` makes a survey for the natural sciences, engineering or any other field, and `--discipline cs` one for computer science and AI. It cannot be changed later.
+
+| | `general` | `cs` |
+| :--- | :--- | :--- |
+| Fields searched | all | computer science, mathematics, engineering (`--search-field cs`) |
+| Preprints | left out (`--include-preprints` keeps them) | kept, as 📝 Preprint |
+| Card keys | `rq` (question), `data` (subject / data), `method`, `findings`, `limits`, `memo` | `rq` (problem), `method`, `data` (data / benchmarks), `x` (compared with), `findings`, `limits`, `code`, `memo` |
+| Report | main lines of research; methods and data | main approaches; benchmarks and evaluation |
+
+In both:
+
+- Searches use Semantic Scholar. Books and papers with no known venue are left out; `--include-preprints` keeps them.
+- **Journals** are checked against no list. A paper shows 📄 journal article, 🎤 conference paper, 📕 book or chapter, or ❌ preprint. Journal articles and conference papers rank alike, so results sort by citations. `--ssci-only` is refused.
+- A paper with no DOI gets its arXiv DOI if it is on arXiv. One that Semantic Scholar places at a conference which gives no DOIs (ICLR, say) counts as a conference paper, with an ℹ️ note that the DOI is the arXiv version. An arXiv DOI that OpenAlex does not have yet gives no warning.
+- `check` names included preprints as INFO.
+- The humanities are poorly covered: many books and much literature not in English are missing from the databases.
+
 ---
 
 ## 3. Finding the literature
@@ -174,7 +194,7 @@ surveys.
 - Default: Semantic Scholar's relevance search. `--bulk`: `+` (and), `|` (or), `-` (not),
   `"phrases"`, most cited first (`AND`, `OR`, `NOT` are turned into these).
 - `--sort citations|relevance|recent|cpy`, `--year`, `--journal` (full name or ISSN, repeatable),
-  `--ssci-only` (or `--indexed-only`; in a medical survey, MEDLINE and SCIE), `--field social|medical|all`, `--source auto|pubmed|s2`, `--limit N` (default 25 into a full survey, else 10),
+  `--ssci-only` (or `--indexed-only`; in a medical survey, MEDLINE and SCIE), `--field social|medical|cs|all`, `--source auto|pubmed|s2`, `--limit N` (default 25 into a full survey, else 10),
   `--include-preprints` (books, working papers, preprints and unknown venues are left out by
   default).
 - DOIs, journals and ISSNs are checked against OpenAlex; when a working paper and its published
@@ -219,6 +239,8 @@ at least two are taken by default.
 ./priorwork fix SURVEY 12 --confirm "checked the publisher's page"
 ./priorwork fix SURVEY --issue-years [--dry-run]            # every included paper's year → its journal issue's
 ```
+
+Give a surname of several words as `"Audinet de Pieuchon, Nicolas"`, so that it is kept whole.
 
 `fix` replaces a working-paper DOI with the published one, corrects authors, year, title, journal
 or pages, or clears a warning you have checked (with what you checked). Correct the journal when the
@@ -293,7 +315,8 @@ Never call a 🟡 (guessed) journal "in the SSCI": only ✅ is checked against t
 ```
 
 - Keys: `evidence` (`unchecked`, `abstract`, `fulltext`), `rq`, `x`, `y`, `data`, `method`,
-  `findings`, `limits`, `memo`, and `role` (the role in the manuscript) for a survey started from a
+  `findings`, `limits`, `memo` (other kinds of survey have other labels and leave some out:
+  [2.4](#24-medical-surveys), [2.6](#26-surveys-in-other-fields)), and `role` (the role in the manuscript) for a survey started from a
   manuscript. A new line in a value starts the bullet points below the field.
 - The **first line** of a field goes into the comparison matrix: one short sentence.
 - Only what the abstract or full text says; otherwise "not reported". In the report's language,
@@ -331,6 +354,9 @@ pages). Only the extracted text is kept, in `.priorwork/cache/fulltext/`. A fail
 - **Read by parts, not the whole file** (a paper is some 20,000 tokens). The references section is
   kept apart (`<file>.refs.txt`); appendices after it stay. `--outline`, `--pages` and `--grep` read
   the saved text without fetching it again. A text saved before this is split when first read so.
+- **Printed page numbers.** When the pages of the PDF have running numbers printed on them, the output
+  and `--outline` say which PDF page is which printed page. Give the printed ones for a published
+  version.
 - **Another survey's full text is used.** If a survey in the workspace already has the same paper's
   full text (complete, not a working paper), `fulltext` uses it; `--refresh` fetches it again.
 - **PDF reader.** With Docling installed (`pip install "priorwork[docling]"`; it brings PyTorch,
@@ -338,6 +364,9 @@ pages). Only the extracted text is kept, in `.priorwork/cache/fulltext/`. A fail
   page headers and footers go. It takes about 2–3 seconds a page on a CPU, and no API key. Page breaks
   are kept as `=== page N ===`, as with pypdf. `PRIORWORK_PDF_ENGINE=pypdf|docling` fixes the choice
   (default `auto`); if Docling fails on a PDF, pypdf reads it. `doctor` shows which one is used.
+- **Character codes.** Some old PDFs give their text as codes (`/C67/C111/C114…`). They are turned back
+  into letters when the text is saved (spaces between words may be missing). A text saved before 0.2.8
+  needs `--refresh`.
 - **Scanned PDFs (page images only) are read by OCR, with Refolio.** Refolio is the family's PDF
   tool (`pip install "priorwork[ocr]"` installs it as `refolio>=0.1.6`). `fulltext` runs
   `refolio text --json`, which reads each page from its text layer, else with NDLOCR-Lite (local OCR,
@@ -377,8 +406,15 @@ user's study (6, kept apart from the literature); then the comparison matrix, th
 references (generated). Mermaid diagrams (```` ```mermaid ````) are drawn in the HTML.
 
 ```bash
-./priorwork render SURVEY     # regenerate the managed blocks
+./priorwork section SURVEY                     # the sections
+./priorwork section SURVEY 2                   # the text of section 2 (or part of its heading)
+./priorwork section SURVEY 2 --file text.md    # replace its text (- reads standard input)
+./priorwork render SURVEY                      # regenerate the managed blocks
 ```
+
+`section --file` keeps the heading and the comments under it (what to write, the synthesis mark) and
+replaces the rest. Give the text without the heading; use `###` inside it. Sections priorwork
+regenerates (scope, matrix, cards, references, log) are refused.
 
 ### 6.2 Checks
 
@@ -395,11 +431,16 @@ references (generated). Mermaid diagrams (```` ```mermaid ````) are drawn in the
 | ⚠️ on included papers; DOI and title agree in OpenAlex | ERROR |
 | Evidence level of each card, empty fields | WARN |
 | `fulltext` cards: numbers not in the full text, pages not in the paper, no page, no full text | WARN |
+| Page numbers printed on the PDF that do not fit the registered pages | WARN |
 | Cards not in the report's language | WARN |
 | Synthesis sections citing no paper; a count of included papers that disagrees | WARN |
 | Included papers missing from Zotero | WARN |
 | The report matches the state file | WARN |
 | Unscreened candidates, non-SSCI included papers, organisations or table numbers taken for citations | INFO |
+
+Numbers match however they are written: 1300万 and 13 million, 10月 and October, 30 and thirty. On a
+`cs` card written from the abstract, an empty `code` is not reported. A paper that is missing from an
+Octavo project's `.bib` is corrected in Octavo, not in the survey, and the WARN says so.
 
 Something that is not a citation can be excluded in the report:
 
@@ -598,11 +639,11 @@ are left out of searches by default.
 ./priorwork worktree [--remove NAME [--force]]
 ./priorwork status [SURVEY] [--archived]
 ./priorwork new "<topic>" --slug <slug> --by "<model>" [--mode standard|auto|manual] [--depth quick|full] [--manuscript PATH] [--question ... --years ... --fields ... --inclusion ... --exclusion ...]
-./priorwork scope SURVEY [--question ...] [--mode ...] [--go-on] [--depth ...] [--search-field social|medical|all] [--manuscript PATH] [--octavo PATH] [--unlink-octavo PATH] [--languages "..."] [--by "<model>"]
+./priorwork scope SURVEY [--question ...] [--mode ...] [--go-on] [--depth ...] [--search-field social|medical|cs|all] [--manuscript PATH] [--octavo PATH] [--unlink-octavo PATH] [--languages "..."] [--by "<model>"]
 ./priorwork archive SURVEY [--undo]
 ./priorwork read PATH [--out FILE]
 ./priorwork requests [ID] [--done --survey SURVEY | --decline --note "..."]
-./priorwork search "<query>" [--into SURVEY] [--bulk] [--sort citations|relevance|recent|cpy] [--year 2010-2024] [--journal "<name>" ...] [--ssci-only] [--field social|medical|all] [--limit N]
+./priorwork search "<query>" [--into SURVEY] [--bulk] [--sort citations|relevance|recent|cpy] [--year 2010-2024] [--journal "<name>" ...] [--ssci-only] [--field social|medical|cs|all] [--limit N]
 ./priorwork snowball SURVEY [--direction both|references|citations] [--limit N] [--min-links N]
 ./priorwork list SURVEY [--status candidate maybe included excluded] [--abstract]
 ./priorwork include|exclude|maybe SURVEY N... --reason "..."
@@ -612,6 +653,7 @@ are left out of searches by default.
 ./priorwork fix SURVEY [N] --issue-years [--dry-run]
 ./priorwork fix SURVEY N --confirm-warning TEXT --reason "..."
 ./priorwork card SURVEY N [--set KEY=VALUE ...]
+./priorwork section SURVEY [N [--file PATH]]
 ./priorwork fulltext SURVEY --all [--refresh]
 ./priorwork fulltext SURVEY N [--pdf PATH] [--refresh] [--ocr [ndlocr|ai]] | --outline | --pages N-M | --grep WORDS [--context N] | --references
 ./priorwork render SURVEY

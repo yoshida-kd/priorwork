@@ -495,7 +495,11 @@ def from_s2(p: Dict[str, Any]) -> Dict[str, Any]:
     journal = p.get("journal") or {}
     issns = [i for i in [venue.get("issn"), *(venue.get("alternate_issns") or [])] if i]
     doi = (p.get("externalIds") or {}).get("DOI") or ""
+    # 掲載先が学会で DOI が arXiv のもの（ICLR など、掲載版の DOI が無い）。journal は "ArXiv" になっている
+    extra = {"s2_conference": html.unescape(venue.get("name") or "") if venue.get("type") == "conference" else None,
+             "arxiv_id": (p.get("externalIds") or {}).get("ArXiv")}
     return _record(
+        **{k: v for k, v in extra.items() if v},
         id=p.get("paperId") or "",
         source="SemanticScholar",
         title=(p.get("title") or "").strip(),
@@ -615,6 +619,9 @@ def merge_found(s2: List[Dict[str, Any]], oa: List[Dict[str, Any]], bulk: bool) 
 # ---------------- Client ----------------
 
 class LiteratureClient:
+    # DOI の無い論文に arXiv の DOI を付ける（ICML など、DOI を付けない学会。雑誌を収録リストで判定しない分野のサーベイだけ）
+    arxiv_dois = False
+
     def __init__(self, use_cache: bool = True):
         self.s2_api_key = os.environ.get("SEMANTIC_SCHOLAR_API_KEY") or os.environ.get("S2_API_KEY")
         self.openalex_api_key = os.environ.get("OPENALEX_API_KEY")
@@ -794,6 +801,9 @@ class LiteratureClient:
         """S2 のレコードを DOI で OpenAlex と照合し、書誌情報を補正する（まとめて照会するので API 呼び出しは少ない）。"""
         targets = [r for r in records if r["source"] == "SemanticScholar"]
         for r in targets:
+            if not r["doi"] and r.get("arxiv_id") and self.arxiv_dois:
+                r["doi"] = f"10.48550/arXiv.{r['arxiv_id']}"
+                r["url"] = f"https://doi.org/{r['doi']}"
             if not r["doi"]:
                 r["warnings"].append(t("No DOI"))
 

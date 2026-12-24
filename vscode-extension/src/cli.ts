@@ -34,7 +34,7 @@ export interface SurveySummary {
     created: string;
     /** やり直しの版（0.1.6 から。名前の日付の直後の v2 など。古い CLI には無い） */
     version?: number;
-    /** social / medical（医学のサーベイは次の版から。古い CLI には無い） */
+    /** social / medical / cs / general（医学のサーベイは次の版から。古い CLI には無い） */
     discipline?: string;
     depth: string;
     /** 進め方: standard（範囲とカードの前で止まる）/ auto / manual（0.1.9 から） */

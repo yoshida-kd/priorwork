@@ -36,9 +36,16 @@ SCIE = "scie"                    # SCIE の収録リストで照合済み
 MEDLINE = "medline"              # PubMed の記録が MEDLINE 索引済み（論文ごとの判定）
 PUBMED = "pubmed"                # PubMed にあるが MEDLINE 索引済みではない（索引の待ちや PMC だけなど）
 NOT_PUBMED = "not_pubmed"        # PubMed で見つからない学術誌の論文
+# 収録リストで判定しない分野（general）のサーベイだけの判定。掲載の種類だけを見る
+ARTICLE = "article"              # 学術誌の論文
+CONFERENCE = "conference"        # 学会の論文集の論文
+VOLUME = "volume"                # 書籍・書籍の章
+UNREVIEWED = "unreviewed"        # プレプリント（情報科学のサーベイ。検索から除かない）
 
 TIER = {SSCI: 5, SCIE: 5, MEDLINE: 5, SSCI_LIKELY: 4, PUBMED: 4, JOURNAL: 3, NOT_PUBMED: 3, NOT_SSCI: 2, BOOK: 1,
-        UNKNOWN: 1, PREPRINT: 0}
+        UNKNOWN: 1, PREPRINT: 0, ARTICLE: 3, CONFERENCE: 3, VOLUME: 1, UNREVIEWED: 0}
+# 頼まれない限り検索の結果から除く判定（--include-preprints で残す）
+NOT_ARTICLES = (PREPRINT, BOOK, VOLUME, UNKNOWN)
 # 誌を絞る検索（--indexed-only）で残す判定
 SOCIAL_INDEXED = (SSCI, SSCI_LIKELY)
 MEDICAL_INDEXED = (SCIE, MEDLINE, SSCI, SSCI_LIKELY)
@@ -56,6 +63,10 @@ BADGE = {
     MEDLINE: "✅ MEDLINE (indexed, per PubMed)",
     PUBMED: "🔍 In PubMed (not indexed for MEDLINE)",
     NOT_PUBMED: "🔍 Journal (not found in PubMed)",
+    ARTICLE: "📄 Journal article",
+    CONFERENCE: "🎤 Conference paper",
+    VOLUME: "📕 Book or chapter",
+    UNREVIEWED: "📝 Preprint (not peer reviewed)",
 }
 
 
@@ -133,6 +144,10 @@ _PREPRINT_RE = re.compile(r"\b(?:" + "|".join(PREPRINT_PATTERNS) + r")\b", re.IG
 # OpenAlex work.type / source.type、S2 publicationTypes のうち非査読扱いにするもの
 NON_PEER_REVIEWED_TYPES = {"preprint", "report", "dissertation", "posted-content", "repository", "other"}
 BOOK_TYPES = {"book", "book-chapter", "booksection", "monograph", "ebook platform"}
+CONFERENCE_TYPES = {"conference", "conference-paper", "proceedings-article", "proceedings"}
+# 誌名から学会の論文集と分かるもの。"Proceedings of the National Academy of Sciences" のような雑誌があるので、
+# proceedings だけでは決めない
+_CONFERENCE_RE = re.compile(r"\b(?:conference|symposium|workshop)\b", re.IGNORECASE)
 
 
 def normalize_title(name: str) -> str:
@@ -306,7 +321,28 @@ def classify(
     return JOURNAL, BADGE[JOURNAL]
 
 
+def classify_venue(journal_name: str, issns: List[str], work_types: Iterable[str] = (),
+                   source_type: str = "") -> Tuple[str, str]:
+    """収録リストを見ない判定（general・cs のサーベイ）: 学術誌・学会・書籍・プレプリント・不明。"""
+    types = {t.lower() for t in work_types if t}
+    source = (source_type or "").lower()
+    # 学会の論文集は、書籍のシリーズ（LNCS など）や「その他」として登録されていることがあるので、先に見る
+    preprint = bool(journal_name and _PREPRINT_RE.search(journal_name)) or source == "repository" or "preprint" in types
+    if not preprint and source != "journal" and (source == "conference" or types & CONFERENCE_TYPES
+                                                 or _CONFERENCE_RE.search(journal_name or "")):
+        return CONFERENCE, BADGE[CONFERENCE]
+    status, _ = classify(journal_name, issns, work_types, source_type)
+    status = {BOOK: VOLUME, PREPRINT: PREPRINT, UNKNOWN: UNKNOWN}.get(status, ARTICLE)
+    return status, BADGE[status]
+
+
 def classify_paper(paper: Dict[str, Any]) -> Dict[str, Any]:
+    if paper.get("venue_only"):   # general・cs のサーベイの論文（Survey.judge_venue が付ける）
+        status, badge = classify_venue(paper.get("journal_name", ""), paper.get("issns", []),
+                                       paper.get("publication_types", []), paper.get("source_type", ""))
+        if status == PREPRINT and paper.get("preprints_ok"):
+            status, badge = UNREVIEWED, BADGE[UNREVIEWED]
+        return {"status": status, "badge": badge, "tier": TIER[status]}
     status, badge = classify(
         journal_name=paper.get("journal_name", ""),
         issns=paper.get("issns", []),

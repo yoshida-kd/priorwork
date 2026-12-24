@@ -1,7 +1,7 @@
 ---
 name: priorwork
 description: >-
-  The entry point of Priorwork. Makes or continues a literature survey (social sciences or clinical research) end to end with
+  The entry point of Priorwork. Makes or continues a literature survey (social sciences, clinical research or another field) end to end with
   `./priorwork` (scope, searches, screening, citation chasing, paper cards, text, check, export), stopping
   for the user where its mode says (standard: after the scope and before the cards). Use whenever the user asks, in any words or language, for a literature survey,
   literature review or prior work on a topic, for the literature behind their own manuscript, or to
@@ -55,8 +55,9 @@ For a survey made from a manuscript, write as in `priorwork-manuscript`. Otherwi
 | Gaps in the literature | questions the literature has not answered yet |
 | Hypotheses and implications for this study | only here, the framework and working hypotheses of this study (the user's) |
 
-A medical survey's report has its own sections instead (the evidence by study design, effects on the main outcomes, safety and harms, consensus and debates, gaps, hypotheses). Keep to its headings, and to AGENTS.md, "Medical surveys".
+A medical survey's report has its own sections instead (the evidence by study design, effects on the main outcomes, safety and harms, consensus and debates, gaps, hypotheses). Keep to its headings, and to AGENTS.md, "Medical surveys". A general survey's report has "Main lines of research" and "Methods and data" in place of the sections on traditions and identification, and a cs survey's has "Main approaches" and "Benchmarks and evaluation" (AGENTS.md, "Surveys in other fields").
 
+- Write each section with `./priorwork section <survey> <number> --file <file>` (`--file -` reads standard input). It replaces the section's text and keeps the heading and the `<!-- … -->` under it, so there is no need for a script of your own. Give the text without the heading. `./priorwork section <survey>` lists the sections, and `section <survey> <number>` prints one: read it first if the user may have edited it.
 - Follow the `<!-- What to write: … -->` under each heading. Do not delete the template's headings or sections.
 - The four sections on traditions, methods, debates and gaps hold **only what the literature found**, citing included papers as Author (year) for each claim (the sections with `<!-- priorwork:synthesis -->`; `check` gives a WARN when one cites nothing).
 - Write the user's typology, hypotheses or own analytical axes only in "Hypotheses and implications for this study", never as "the literature holds that …". When drawing on the literature there, cite which finding it rests on as Author (year).

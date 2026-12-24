@@ -34,7 +34,7 @@ VS Code の **Remote - SSH** 拡張機能でつなぎ、サーバーの上で[�
 | :--- | :--- |
 | 無料の [Semantic Scholar の API キー](https://www.semanticscholar.org/product/api#api-key-form) | 推奨。無いと検索がレート制限で失敗しやすい |
 | Zotero | 採用論文を集める、手元の PDF から本文を読む |
-| Clarivate の [Master Journal List](https://mjl.clarivate.com/) の SSCI リスト | SSCI 収録誌を確定する |
+| Clarivate の [Master Journal List](https://mjl.clarivate.com/) の SSCI リスト | 社会科学のサーベイ用。SSCI 収録誌を確定する |
 | 医学のサーベイなら、無料の NCBI キーと SCIE リスト | PubMed を速くする、✅ SCIE を足す |
 
 ## 5. 更新

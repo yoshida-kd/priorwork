@@ -933,6 +933,10 @@ export function activate(context: vscode.ExtensionContext): void {
                   description: vscode.l10n.t('Semantic Scholar and OpenAlex; journals by SSCI') },
                 { label: vscode.l10n.t('Medicine (clinical research)'), value: 'medical',
                   description: vscode.l10n.t('PubMed too; journals by MEDLINE and SCIE; PICO cards') },
+                { label: vscode.l10n.t('Computer science and AI'), value: 'cs',
+                  description: vscode.l10n.t('Conference papers and preprints too; cards with benchmarks and baselines') },
+                { label: vscode.l10n.t('Other fields'), value: 'general',
+                  description: vscode.l10n.t('Natural sciences, engineering and more; journals not checked against a list') },
             ], { title: vscode.l10n.t('New survey (3/5)'), placeHolder: vscode.l10n.t('Which field?') });
             if (!discipline) {
                 return;
@@ -1040,8 +1044,9 @@ export function activate(context: vscode.ExtensionContext): void {
                 { label: vscode.l10n.t('Search'), description: vscode.l10n.t('by relevance, 20 results'), args: ['--limit', '20'] },
                 { label: vscode.l10n.t('Bulk search'), description: vscode.l10n.t('boolean operators, most cited first, 25 results'),
                   args: ['--bulk', '--limit', '25'] },
-                { label: s.discipline === 'medical' ? vscode.l10n.t('MEDLINE and SCIE journals only') : vscode.l10n.t('SSCI journals only'), description: vscode.l10n.t('by relevance, 20 results'),
-                  args: ['--ssci-only', '--limit', '20'] },
+                // ほかの分野（general・cs）は雑誌を収録リストで判定しない
+                ...(s.discipline === 'general' || s.discipline === 'cs' ? [] : [{ label: s.discipline === 'medical' ? vscode.l10n.t('MEDLINE and SCIE journals only') : vscode.l10n.t('SSCI journals only'), description: vscode.l10n.t('by relevance, 20 results'),
+                  args: ['--ssci-only', '--limit', '20'] }]),
             ];
             const mode = await vscode.window.showQuickPick(modes, { placeHolder: vscode.l10n.t('How to search') });
             if (!mode) {

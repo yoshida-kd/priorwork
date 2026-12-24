@@ -2,11 +2,11 @@
 
 > This is the source of the guide. Read it at **<https://yoshida-kd.github.io/priorwork/guide/>**. <!-- pages:skip -->
 
-**Literature reviews for the social sciences and clinical research, handed to your AI agent — no terminal needed**
+**Literature reviews for the social sciences, clinical research and other fields, handed to your AI agent — no terminal needed**
 
 Priorwork is a toolkit for having an AI agent (Claude Code, Antigravity, …) write topic-based reviews of
-the prior work in economics, sociology, political science, public administration, management, psychology
-and neighbouring fields. Give it the topic: the agent sets the scope, finds and selects the literature,
+the prior work in economics, sociology, political science, public administration, management and
+psychology, and in clinical research, computer science and other fields. Give it the topic: the agent sets the scope, finds and selects the literature,
 fills in a card for each paper, writes the review, checks it and exports a version for reading. You read
 the result, then check and correct it in the VS Code sidebar.
 
@@ -92,7 +92,7 @@ Open the gear in the sidebar (**Settings**).
 
 1. Enter a **Semantic Scholar** API key. [Request one for free](https://www.semanticscholar.org/product/api#api-key-form).
 2. If you use Zotero, fill in the **Zotero** fields ([7.2](#72-zotero)).
-3. If you have the SSCI journal list, import it with **Import the SSCI List (CSV)…**
+3. If you work in the social sciences and have the SSCI journal list, import it with **Import the SSCI List (CSV)…**
    ([7.3](#73-the-ssci-journal-list)).
 4. **Save and Check the Connections** shows the diagnosis at the bottom of the page.
 5. So that your agent does not ask before every `./priorwork` command, allow `./priorwork` in the agent:
@@ -362,6 +362,17 @@ Each new survey gets its own folder under `worktrees/`, on its own branch. The w
 
 The sidebar lists such surveys. Click one to open its folder in a new window, and carry on there. When its pull request is merged, ask the agent to remove the folder; it refuses while anything is not committed and pushed.
 
+### 3.11 Surveys in other fields
+
+Name the topic as usual and the agent picks the kind, or choose it in **New Survey**. In both kinds, journals are not checked against the SSCI: a paper shows whether it is a journal article, a conference paper, a book or a preprint.
+
+- **Computer science and AI.** Conference papers and preprints count, and each preprint is marked as one. The cards ask for the problem, method, data and benchmarks, what it was compared with, findings, limitations and where the code is.
+- **Other fields** (natural sciences, engineering and so on). Searches keep every field. The cards ask for the question, subject and data, method, findings and limitations. Preprints are left out unless you ask for them; in a field that relies on them, such as physics, say so.
+
+The humanities are poorly covered, because many books, and much literature not in English, are missing from the databases.
+
+---
+
 ## 4. Doing it yourself
 
 You can also work from the sidebar yourself instead of handing it to the agent. **Next steps**, under
@@ -370,7 +381,8 @@ each survey in the sidebar, says what to do now; click an item to start it.
 ### 4.1 Set the scope
 
 **New Survey** → **Set it up myself** asks for the topic, an English slug (the file name, e.g.
-`minimum_wage_employment`), the depth and the research question. Add the period, the fields and the
+`minimum_wage_employment`), the field ([3.9](#39-medical-surveys), [3.11](#311-surveys-in-other-fields);
+it cannot be changed later), the depth and the research question. Add the period, the fields and the
 inclusion and exclusion criteria later with **Edit the Scope** (right-click the survey). The criteria
 are shown at the top of each paper's page.
 
@@ -381,7 +393,8 @@ are shown at the top of each paper's page.
 - **Search**: Semantic Scholar's relevance search (20 results).
 - **Bulk search**: `+` (and), `|` (or), `-` (not) and `"phrases"`, most cited first (25 results). It
   finds the classics that keyword search buries. `AND`, `OR` and `NOT` are turned into `+`, `|` and `-`.
-- **SSCI journals only**: the relevance search, keeping SSCI journals only.
+- **SSCI journals only**: the relevance search, keeping SSCI journals only (MEDLINE and SCIE in a
+  medical survey; not offered in surveys that judge no journals).
 
 The results are registered as candidates. When both a working paper and its published version are
 found, only the published one is kept; books, working papers, preprints and papers with no known
@@ -466,6 +479,8 @@ text of the report**.
 - Notes:
 ```
 
+- These are the fields for the social sciences. Medical surveys and surveys in other fields have their
+  own ([3.9](#39-medical-surveys), [3.11](#311-surveys-in-other-fields)).
 - The heading and the source line are generated. You (or the agent) write from the evidence level to
   the notes.
 - The **first line** of each field goes into the comparison matrix, so keep it to one short sentence;
@@ -543,6 +558,7 @@ again.
 | ⚠️ on included papers; the DOI and title agree in OpenAlex | ERROR |
 | The evidence level of each card, and empty fields | WARN |
 | Cards marked "full text checked": numbers not in the full text, pages not in the paper, no page given, no full text fetched | WARN |
+| Page numbers printed on the PDF that do not fit the registered pages | WARN |
 | Cards not written in the language of the report | WARN |
 | Synthesis sections (theories, methods, debates, gaps) that cite no paper; a number of included papers in the text that disagrees with the survey | WARN |
 | Included papers missing from Zotero | WARN |
@@ -596,8 +612,8 @@ If WebDAV reports "folder not found", check the URL. With Nextcloud under a sub-
 
 ### 7.3 The SSCI journal list
 
-Only Clarivate's [Master Journal List](https://mjl.clarivate.com/) settles whether a journal is in the
-SSCI. Download the SSCI list there as CSV (a free account is needed) and import it with **Import the
+Used only in surveys in the social sciences. Only Clarivate's
+[Master Journal List](https://mjl.clarivate.com/) settles whether a journal is in the SSCI. Download the SSCI list there as CSV (a free account is needed) and import it with **Import the
 SSCI List (CSV)…** in the settings. The list is copied to the workspace's `.priorwork/data/` and stays
 out of Git under its licence. Without it, the status is guessed from a built-in list of about 100
 major journals.

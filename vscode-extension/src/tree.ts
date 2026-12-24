@@ -45,9 +45,25 @@ const STEP_ICON: Record<string, string> = {
     export: 'open-preview', audit: 'verified',
 };
 
+/** 姓が 2 語以上の著者は "姓, 名" の形で来る（"Audinet de Pieuchon, Nicolas"）。"Lucas, Jr." の後ろは名ではない。 */
+function lastFirst(a: string): [string, string] | undefined {
+    const [last, first, ...rest] = a.split(',').map((x) => x.trim());
+    return last && first && !rest.length && !/^(jr|sr|ii|iii|iv)\.?$/i.test(first) ? [last, first] : undefined;
+}
+
+function surname(a: string): string {
+    return lastFirst(a)?.[0] ?? a.replace(/,/g, ' ').trim().split(/\s+/).pop() ?? '';
+}
+
+/** 著者名を「名 姓」の並びで。 */
+export function displayName(a: string): string {
+    const x = lastFirst(a);
+    return x ? `${x[1]} ${x[0]}` : a;
+}
+
 /** 'Card & Krueger (1994)' の形。 */
 export function authorYear(e: Entry): string {
-    const names = e.record.authors.map((a) => a.replace(/,/g, ' ').trim().split(/\s+/).pop() ?? '').filter(Boolean);
+    const names = e.record.authors.map((a) => surname(a)).filter(Boolean);
     const who = names.length === 0 ? 'Unknown'
         : names.length === 1 ? names[0]
             : names.length === 2 ? `${names[0]} & ${names[1]}` : `${names[0]} et al.`;
@@ -300,7 +316,7 @@ export class SurveyTree implements vscode.TreeDataProvider<Node>, vscode.Disposa
                 it.contextValue = `priorwork.paper.${e.status}`;
                 const md = new vscode.MarkdownString(undefined, true);
                 md.appendMarkdown(`**${escapeMd(e.record.title)}**\n\n`);
-                md.appendMarkdown(`${escapeMd(e.record.authors.slice(0, 6).join(', '))}\n\n`);
+                md.appendMarkdown(`${escapeMd(e.record.authors.slice(0, 6).map(displayName).join(', '))}\n\n`);
                 md.appendMarkdown(`*${escapeMd(e.record.journal_name || 'N/A')}* (${e.record.year ?? 'n.d.'}) · `
                     + vscode.l10n.t('cited by {0}', e.record.citation_count) + '\n\n');
                 for (const w of e.record.warnings) {

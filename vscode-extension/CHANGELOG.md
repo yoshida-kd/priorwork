@@ -3,6 +3,36 @@
 Priorwork's command-line tool (`priorwork` on PyPI) and this extension are
 released together, under one version number.
 
+## 0.2.8
+
+- **Surveys in other fields.** `new --discipline general`, or **Other fields** in **New Survey**, makes
+  a survey for the natural sciences, engineering and so on. Searches keep every
+  field; journals are not checked against the SSCI, and a paper shows whether it is a journal article,
+  a conference paper or a book; the cards ask for the question, subject and data, method, findings and
+  limitations; and the report has sections on lines of research and on methods and data. Surveys in
+  the social sciences and in medicine work as before.
+- **Surveys in computer science and AI.** `new --discipline cs`, or **Computer science and AI** in
+  **New Survey**. Conference papers and preprints count, and a preprint is marked 📝; the cards ask for
+  the problem, method, data and benchmarks, what it was compared with, findings, limitations and where
+  the code is; the report has sections on approaches and on benchmarks and evaluation. A paper
+  presented at a conference that gives no DOIs, such as ICLR, counts as a conference paper under its
+  arXiv DOI.
+- **Full texts from arXiv.** When no other copy can be fetched, `fulltext` reads the arXiv version of a
+  paper with an arXiv DOI.
+- **Fewer false warnings about numbers.** `check` takes 1300万 and "13 million", 10月 and "October", and
+  30 and "thirty" for the same number.
+- **Printed page numbers.** `fulltext` and `--outline` say which printed page each PDF page is. `check`
+  warns when the numbers printed on the PDF do not fit the pages registered for the paper, and gives the
+  correction.
+- **Writing a section.** `section SURVEY N --file PATH` replaces the text of one section of the report
+  and keeps its heading and marks. Agents no longer need a script of their own for it.
+- **Surnames of several words** can be corrected: `fix --authors "Audinet de Pieuchon, Nicolas"` keeps
+  the whole surname.
+- **Old PDFs whose text came out as character codes** (`/C67/C111…`) are turned back into letters.
+  Fetch such a text again with `fulltext N --refresh`.
+- The warning that cited papers are missing from an Octavo project's `.bib` says that it is corrected in
+  Octavo, not in the survey.
+
 ## 0.2.7
 
 - **A paper in Zotero under another DOI is found.** An item with the same title and year (within a

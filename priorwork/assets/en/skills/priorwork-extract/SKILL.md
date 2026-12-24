@@ -64,7 +64,7 @@ Before you start (at the stop before the cards in standard mode, or in your firs
    Start from the outline and the abstract; read the pages for the data and sample, the identification, the main results and the limitations; use `--grep` to find a number or a table. Read further pages only when a field is still unclear. A paper read this way is still "full text checked": what counts is that the card comes from the full text, with pages. A text with no page breaks has no outline by page: use `--grep`, or read the file.
 
    - If it says "The PDF has only N pages", the full text is incomplete (perhaps the publisher's preview). Do not fill the card from it; set it to abstract only, and ask in your report for the whole PDF in Zotero.
-   - Give pages as the journal prints them on each page of the PDF. For a text without journal pages (an author's accepted manuscript or a working-paper version), give the PDF page (the N of `=== page N ===`) and write in the memo "pages are those of the accepted-manuscript PDF".
+   - Give pages as the journal prints them on each page of the PDF. `fulltext` and `--outline` say which printed page a PDF page is ("Printed page numbers: …") when they can read it; do not work it out yourself then. For a text without journal pages (an author's accepted manuscript or a working-paper version), give the PDF page (the N of `=== page N ===`) and write in the memo "pages are those of the accepted-manuscript PDF".
 
 3. In the section "The papers" of the survey Markdown, rewrite only the fields of that paper's card (under `<!-- paper: ... -->`), or use `./priorwork card <survey> <number> --set rq=... evidence=fulltext`.
    - **Write in the language of the report.** Summarise in your own words rather than copying the abstract; keep terms in the original in brackets.
@@ -97,3 +97,24 @@ The card has the same structure with clinical fields. `./priorwork card <survey>
 - `findings`: for each main outcome, the effect size with its 95% CI and the time point, as reported, with the page. Include the harms the paper reports. Copy numbers exactly; do not calculate new ones.
 - `limits`: what the authors state, plus funding by the manufacturer if the paper declares it.
 - A full text from PMC (`europepmc:…`) has no page breaks: write "(page not checked)", as for Zotero's index text.
+
+## In a general survey (other fields)
+
+The keys are `rq` (question), `data` (subject / data), `method`, `findings` and `limits`; there is no `x` or `y`.
+
+- `data`: what was studied or measured (material, organism, system, data set, benchmark), and how much of it.
+- `method`: the experiment, model, algorithm, proof or observation the paper itself uses, and what it is compared with.
+- `findings`: the main results with the unit, measure and conditions as reported, and the page. For a theoretical paper, the result it proves and its assumptions.
+- `limits`: what the authors state, including the conditions the results hold under.
+
+## In a cs survey (computer science and AI)
+
+The keys are `rq` (problem), `method`, `data` (data / benchmarks), `x` (compared with), `findings`, `limits` and `code`; there is no `y`.
+
+- `method`: the idea in one sentence, then what is new against earlier work.
+- `data`: the data sets and benchmarks, with sizes and splits as the paper gives them.
+- `x`: the baselines, and whether the authors ran them or copied their numbers.
+- `findings`: the main scores with the benchmark, metric and model size, and the page; then what the ablations show. Say when an improvement comes without repeated runs or error bars.
+- `limits`: what the authors state, and compute or data others could not obtain if the paper says so.
+- `code`: the address given in the paper, or "not reported". Do not search for one or guess it. On a card written from the abstract, leave it empty unless the abstract gives it (`check` allows that).
+- The full text may be the arXiv version of a paper published elsewhere: give the pages of that PDF and say so in the notes.
